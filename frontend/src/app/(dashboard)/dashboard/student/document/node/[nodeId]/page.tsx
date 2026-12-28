@@ -1,9 +1,10 @@
 'use client';
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { documentNodesApi, blocksApi } from '@/lib/api';
+import { documentNodesApi } from '@/lib/api';
+import { SaveState, useSectionAutosave } from '@/hooks/useSectionAutosave';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate } from '@/lib/utils';
 import dynamic from 'next/dynamic';
@@ -67,6 +68,13 @@ function CommentBubble({ comment, onResolve }: { comment: any; onResolve: (id: s
   );
 }
 
+const SAVE_LABELS: Partial<Record<SaveState, string>> = {
+  pending: 'Cambios sin guardar',
+  saving: 'Guardando…',
+  saved: 'Guardado',
+  error: 'Sin guardar',
+};
+
 export default function NodeEditorPage() {
   const { nodeId } = useParams<{ nodeId: string }>();
   const { user } = useAuthStore();
@@ -81,7 +89,6 @@ export default function NodeEditorPage() {
   const [aiResult, setAiResult] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiAction, setAiAction] = useState<string>('');
-  const pendingContent = useRef<{ content: Record<string, any>; wordCount: number } | null>(null);
 
   const AI_ACTIONS = [
     { id: 'suggest', label: 'Sugerencias', icon: Lightbulb, desc: 'Ideas para completar esta sección' },
@@ -143,34 +150,24 @@ export default function NodeEditorPage() {
 
   const primaryBlock = node?.blocks?.[0];
 
-  const updateBlockMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => blocksApi.update(id, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
-
-  const createBlockMutation = useMutation({
-    mutationFn: (data: any) => blocksApi.create(nodeId, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
+  const { state: saveState, error: saveError, change, flush, hasUnsaved } = useSectionAutosave(nodeId, primaryBlock?.id);
 
   const saveVersionMutation = useMutation({
     mutationFn: () => documentNodesApi.saveVersion(nodeId, { label: 'Guardado manual' }),
     onSuccess: () => toast.success('Versión guardada'),
   });
 
-  const startMutation = useMutation({
-    mutationFn: () => documentNodesApi.start(nodeId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
-
   const submitMutation = useMutation({
-    mutationFn: () => documentNodesApi.submit(nodeId, submitNotes || undefined),
+    mutationFn: async () => {
+      if (!(await flush())) throw new Error('No se envió: primero hay que guardar los últimos cambios');
+      return documentNodesApi.submit(nodeId, submitNotes || undefined);
+    },
     onSuccess: () => {
       toast.success('Sección enviada a revisión');
       setShowSubmitPanel(false);
       qc.invalidateQueries({ queryKey: ['document-node', nodeId] });
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Error al enviar'),
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? e?.message ?? 'Error al enviar'),
   });
 
   const addCommentMutation = useMutation({
@@ -188,30 +185,10 @@ export default function NodeEditorPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
   });
 
-  const handleContentChange = useCallback(
-    (content: Record<string, any>, wordCount: number) => {
-      pendingContent.current = { content, wordCount };
-    },
-    [],
-  );
-
-  const handleAutoSave = useCallback(async () => {
-    if (!pendingContent.current) return;
-    const { content, wordCount } = pendingContent.current;
-
-    if (primaryBlock) {
-      await updateBlockMutation.mutateAsync({ id: primaryBlock.id, data: { content, wordCount } });
-    } else {
-      await createBlockMutation.mutateAsync({ content, wordCount, type: 'PARAGRAPH' });
-      if (node?.status === 'DRAFT') startMutation.mutate();
-    }
-    pendingContent.current = null;
-  }, [primaryBlock, updateBlockMutation, createBlockMutation, node?.status, startMutation]);
-
-  const handleManualSave = useCallback(async () => {
-    if (pendingContent.current) await handleAutoSave();
-    await saveVersionMutation.mutateAsync();
-  }, [handleAutoSave, saveVersionMutation]);
+  const { mutate: saveVersion } = saveVersionMutation;
+  const handleSave = useCallback(async () => {
+    if (await flush()) saveVersion();
+  }, [flush, saveVersion]);
 
   if (isLoading) return (
     <div className="flex items-center justify-center h-64">
@@ -252,6 +229,10 @@ export default function NodeEditorPage() {
           )}
         </div>
 
+        {isEditable && SAVE_LABELS[saveState] && (
+          <span className="text-xs text-gray-500" role="status">{SAVE_LABELS[saveState]}</span>
+        )}
+
         {/* Actions */}
         <div className="flex gap-2 flex-shrink-0">
           <button
@@ -274,6 +255,14 @@ export default function NodeEditorPage() {
           )}
         </div>
       </div>
+
+      {saveState === 'error' && (
+        <div role="alert" className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
+          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
+          <p className="text-sm text-red-700 flex-1">{saveError}</p>
+          <button type="button" onClick={() => flush()} className="btn-secondary text-sm py-1.5">Reintentar</button>
+        </div>
+      )}
 
       {/* Returned notice */}
       {status === 'RETURNED' && activeComments.length > 0 && (
@@ -391,8 +380,9 @@ export default function NodeEditorPage() {
           <div className="card overflow-hidden">
             <BlockEditor
               content={primaryBlock?.content ?? null}
-              onChange={handleContentChange}
-              onSave={isEditable ? handleManualSave : undefined}
+              onChange={change}
+              onSave={isEditable ? handleSave : undefined}
+              hasUnsaved={hasUnsaved}
               readOnly={!isEditable}
               placeholder={`Escribe el contenido de "${node.name}"...`}
               blockId={primaryBlock?.id}

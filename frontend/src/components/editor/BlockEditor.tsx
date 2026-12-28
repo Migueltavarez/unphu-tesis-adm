@@ -11,6 +11,7 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
+import { createDocument } from '@tiptap/react';
 import {
   Bold, Italic, Code, Heading1, Heading2, Heading3,
   List, ListOrdered, Quote, Minus, Table as TableIcon,
@@ -26,6 +27,8 @@ interface BlockEditorProps {
   content: Record<string, any> | null;
   onChange: (content: Record<string, any>, wordCount: number) => void;
   onSave?: () => void;
+  /** Mientras devuelva true, el contenido que llegue del servidor no reemplaza lo escrito. */
+  hasUnsaved?: () => boolean;
   readOnly?: boolean;
   placeholder?: string;
   autoSaveDelay?: number;
@@ -47,6 +50,7 @@ export default function BlockEditor({
   content,
   onChange,
   onSave,
+  hasUnsaved,
   readOnly = false,
   placeholder = 'Escribe aquí...',
   autoSaveDelay = 3000,
@@ -57,7 +61,9 @@ export default function BlockEditor({
   const [onlineUsers, setOnlineUsers] = useState<CollaborationUser[]>([]);
   const ydocRef = useRef<any>(null);
   const providerRef = useRef<any>(null);
-  const [collabReady, setCollabReady] = useState(false);
+  // El temporizador debe usar el onSave vigente, no el de cuando se creó el editor.
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
   // Lazily initialise Yjs only when blockId is provided (avoids SSR issues)
   useEffect(() => {
@@ -95,9 +101,6 @@ export default function BlockEditor({
         );
       });
 
-      provider.on('sync', (synced: boolean) => {
-        if (synced && !cancelled) setCollabReady(true);
-      });
     })();
 
     return () => {
@@ -106,7 +109,6 @@ export default function BlockEditor({
       ydocRef.current?.destroy();
       providerRef.current = null;
       ydocRef.current = null;
-      setCollabReady(false);
       setOnlineUsers([]);
     };
   }, [blockId, currentUser?.name]);
@@ -142,18 +144,18 @@ export default function BlockEditor({
 
       if (!readOnly) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(() => onSave?.(), autoSaveDelay);
+        saveTimer.current = setTimeout(() => onSaveRef.current?.(), autoSaveDelay);
       }
     },
   });
 
-  // Sync content from parent (offline / initial load)
+  // Aplica el contenido del servidor, salvo que haya texto sin guardar.
   useEffect(() => {
-    if (!editor || !content || collabReady) return;
-    const current = JSON.stringify(editor.getJSON());
-    const incoming = JSON.stringify(content);
-    if (current !== incoming) editor.commands.setContent(content);
-  }, [content, editor, collabReady]);
+    if (!editor || !content || hasUnsaved?.()) return;
+    // Se comparan documentos y no JSON: la base de datos devuelve las claves en otro orden.
+    const incoming = createDocument(content, editor.schema);
+    if (!incoming.eq(editor.state.doc)) editor.commands.setContent(content, { emitUpdate: false });
+  }, [content, editor, hasUnsaved]);
 
   useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
 
