@@ -137,6 +137,16 @@ La aplicación queda disponible en `http://localhost` (Nginx enruta `/api/*` al 
 
 > **Antes de usar en producción:** revisa que `JWT_SECRET`/`JWT_REFRESH_SECRET` no sean los valores de ejemplo (el backend rechaza el arranque en `NODE_ENV=production` si detecta el secreto placeholder), configura `NEXT_PUBLIC_API_URL` y `NEXT_PUBLIC_COLLAB_URL` con el dominio real (`https://…/api/v1` y `wss://…/ws`; se fijan al construir la imagen del frontend), y agrega TLS/HTTPS delante de Nginx — el `docker-compose.yml` incluido sirve solo HTTP.
 
+### Copias de seguridad
+
+```bash
+scripts/respaldo.sh /ruta/de/copias      # base de datos y archivos subidos
+```
+
+Prográmala a diario con `cron` y guarda las copias fuera del servidor: contienen datos personales. Con R2 configurado, los archivos no están en el servidor y se protegen desde Cloudflare.
+
+`scripts/restaurar.sh` recupera una copia en una instalación vacía y se detiene si ya hay datos. Sus pasos están al inicio del archivo.
+
 ## Pruebas
 
 El backend incluye pruebas unitarias de las reglas de negocio y una suite E2E que valida autenticación, flujo de tesis, pagos, presentaciones, retroalimentación, prórrogas, repositorio público y casos límite de seguridad.

@@ -42,6 +42,8 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 - Una vez validada la elegibilidad, el estudiante ya no cambia su matrícula, carrera, créditos ni índice.
 - Actualizados Next 15.5, nodemailer, multer y tiptap.
 
+- `scripts/respaldo.sh` y `scripts/restaurar.sh` copian y recuperan la base y los archivos. Restaurar se niega si ya hay datos.
+
 ### 3. Seguimiento
 - Agenda, línea de tiempo por trabajo, tiempo por etapa, carga de asesores y bandeja de documentos por revisar (`backend/src/insights/`).
 - Listas con filtros, orden, exportación con los mismos filtros, recordatorio y cambio de estado en lote.
