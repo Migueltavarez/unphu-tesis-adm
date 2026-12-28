@@ -122,13 +122,13 @@ Para levantar backend, frontend, base de datos y Nginx juntos:
 cp backend/.env.example backend/.env
 # edita backend/.env con credenciales reales (ver sección anterior)
 
-docker compose up -d --build
+docker compose -f docker-compose.yml up -d --build
 ```
 
 Primer arranque — cargar datos semilla dentro del contenedor:
 
 ```bash
-docker exec unphu_tesis_backend npx prisma db seed
+docker exec unphu_tesis_backend node dist-seed/seed.js
 ```
 
 La aplicación queda disponible en `http://localhost` (Nginx enruta `/api/*` al backend y el resto al frontend).

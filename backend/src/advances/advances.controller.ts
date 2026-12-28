@@ -7,9 +7,6 @@ import {
   Param,
   UseInterceptors,
   UploadedFile,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
@@ -27,28 +24,17 @@ export class AdvancesController {
 
   @Post()
   @Roles(UserRole.STUDENT)
-  @UseInterceptors(FileInterceptor('file'))
+  // El servicio comprueba que el contenido sea un PDF.
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Enviar un nuevo avance' })
   create(
     @Param('thesisWorkId') thesisWorkId: string,
     @Body() dto: CreateAdvanceDto,
     @CurrentUser('id') userId: string,
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [
-          new MaxFileSizeValidator({ maxSize: 50 * 1024 * 1024 }), // 50MB
-          new FileTypeValidator({ fileType: 'application/pdf' }),
-        ],
-        fileIsRequired: false,
-      }),
-    )
-    file?: Express.Multer.File,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
-    // En producción, subir a R2 y guardar URL
-    const fileUrl = file ? `uploads/${file.originalname}` : undefined;
-    const fileName = file?.originalname;
-    return this.advancesService.create(thesisWorkId, dto, userId, fileUrl, fileName);
+    return this.advancesService.create(thesisWorkId, dto, userId, file);
   }
 
   @Get()
@@ -70,6 +56,17 @@ export class AdvancesController {
     @CurrentUser('role') role: UserRole,
   ) {
     return this.advancesService.findOne(id, thesisWorkId, userId, role);
+  }
+
+  @Get(':id/download')
+  @ApiOperation({ summary: 'Obtener URL temporal del PDF del avance' })
+  getFileUrl(
+    @Param('thesisWorkId') thesisWorkId: string,
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+  ) {
+    return this.advancesService.getFileUrl(id, thesisWorkId, userId, role);
   }
 
   @Patch(':id/review')

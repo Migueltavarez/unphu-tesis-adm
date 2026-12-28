@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -29,6 +31,7 @@ const UPLOAD_STAFF: UserRole[] = [UserRole.ADMIN, UserRole.COORDINATOR];
 
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger(DocumentsService.name);
   private s3: S3Client;
   private bucket: string;
   private publicUrl: string;
@@ -49,6 +52,29 @@ export class DocumentsService {
         secretAccessKey: this.configService.get('R2_SECRET_ACCESS_KEY', ''),
       },
     });
+  }
+
+  /** Guarda un archivo en el almacenamiento. Quien llama ya validó acceso y formato. */
+  async storeFile(key: string, file: Express.Multer.File) {
+    try {
+      await this.s3.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: file.buffer,
+          ContentType: file.mimetype,
+          ContentLength: file.size,
+        }),
+      );
+    } catch (error) {
+      this.logger.error(`No se pudo guardar ${key}: ${error}`);
+      throw new ServiceUnavailableException('No se pudo guardar el archivo. Intenta de nuevo en unos minutos');
+    }
+  }
+
+  async signedUrl(key: string) {
+    const url = await getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 3600 });
+    return { url, expiresIn: 3600 };
   }
 
   /** Verifica acceso al trabajo antes de leer o escribir sus documentos. */
@@ -90,15 +116,7 @@ export class DocumentsService {
     const ext = (file.originalname.split('.').pop() || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
     const key = `${thesisWorkId}/${type.toLowerCase()}/${uuidv4()}.${ext}`;
 
-    await this.s3.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: file.buffer,
-        ContentType: file.mimetype,
-        ContentLength: file.size,
-      }),
-    );
+    await this.storeFile(key, file);
 
     const fileUrl = isPublic ? `${this.publicUrl}/${key}` : key;
 
@@ -132,10 +150,7 @@ export class DocumentsService {
       if (!isOwner && !isAdmin) throw new ForbiddenException('Sin acceso a este documento');
     }
 
-    const command = new GetObjectCommand({ Bucket: this.bucket, Key: doc.fileKey });
-    const url = await getSignedUrl(this.s3, command, { expiresIn: 3600 });
-
-    return { url, expiresIn: 3600 };
+    return this.signedUrl(doc.fileKey);
   }
 
   async findByThesis(thesisWorkId: string, userId: string, role: UserRole) {
