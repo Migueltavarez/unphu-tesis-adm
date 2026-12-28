@@ -129,7 +129,7 @@ export class StudentsService {
             career: true,
             payment: true,
             advances: { orderBy: { version: 'desc' }, take: 3 },
-            documents: { orderBy: { createdAt: 'desc' } },
+            documents: { where: { archivedAt: null }, orderBy: { createdAt: 'desc' } },
             advisor: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
             statusHistory: { orderBy: { createdAt: 'asc' } },
             presentation: { include: { grades: { orderBy: { createdAt: 'asc' } } } },

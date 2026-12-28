@@ -4,8 +4,8 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { JUROR_ROLES, ThesisAccessService } from '../common/access/thesis-access.service';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { AccessUser, JUROR_ROLES, ThesisAccessService } from '../common/access/thesis-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateThesisWorkDto,
@@ -18,45 +18,9 @@ import {
 import { ThesisStatus, UserRole, AuditAction } from '@prisma/client';
 import { RiskService } from '../risk/risk.service';
 import { MilestonesService } from '../milestones/milestones.service';
+import { STATUS_CHANGED, WorkflowService } from '../workflow/workflow.service';
+import { documentScope } from '../documents/document.rules';
 import { AuditService } from '../audit/audit.service';
-
-// Transiciones válidas para PATCH /thesis-works/:id/status, siguiendo el orden
-// documentado en el enum ThesisStatus (schema.prisma). Las transiciones que ya
-// se validan en su propio endpoint dedicado (submit-proposal, assign-advisor,
-// presentations/schedule|complete|grades, payments) también pasan por aquí como
-// alternativa manual para el staff (p.ej. corregir un expediente atascado), por
-// eso quedan incluidas explícitamente. ADMIN puede saltarse esta validación para
-// correcciones excepcionales.
-const ALLOWED_STATUS_TRANSITIONS: Partial<Record<ThesisStatus, ThesisStatus[]>> = {
-  [ThesisStatus.POSTULATION]: [ThesisStatus.ACADEMIC_VALIDATION, ThesisStatus.REJECTED],
-  [ThesisStatus.ACADEMIC_VALIDATION]: [ThesisStatus.PROPOSAL_FORM, ThesisStatus.REJECTED],
-  [ThesisStatus.PROPOSAL_REVIEW]: [ThesisStatus.PROPOSAL_APPROVED, ThesisStatus.PROPOSAL_FORM, ThesisStatus.REJECTED],
-  [ThesisStatus.PROPOSAL_APPROVED]: [ThesisStatus.REGISTRO_PROCESSING, ThesisStatus.REJECTED],
-  [ThesisStatus.REGISTRO_PROCESSING]: [ThesisStatus.REGISTERED],
-  [ThesisStatus.PAYMENT_CONFIRMED]: [ThesisStatus.FACULTY_MEETING, ThesisStatus.REJECTED],
-  [ThesisStatus.FACULTY_MEETING]: [ThesisStatus.DRAFT_IN_PROGRESS, ThesisStatus.REJECTED],
-  [ThesisStatus.DRAFT_IN_PROGRESS]: [ThesisStatus.DRAFT_UNDER_REVIEW, ThesisStatus.REJECTED],
-  [ThesisStatus.DRAFT_UNDER_REVIEW]: [ThesisStatus.DRAFT_APPROVED, ThesisStatus.DRAFT_IN_PROGRESS, ThesisStatus.REJECTED],
-  [ThesisStatus.DRAFT_APPROVED]: [ThesisStatus.ADVISOR_ASSIGNED],
-  [ThesisStatus.ADVISOR_ASSIGNED]: [ThesisStatus.WORK_STARTED, ThesisStatus.REJECTED],
-  [ThesisStatus.WORK_STARTED]: [ThesisStatus.IN_DEVELOPMENT],
-  [ThesisStatus.IN_DEVELOPMENT]: [ThesisStatus.ADVANCES_SUBMITTED, ThesisStatus.WORK_COMPLETED],
-  [ThesisStatus.ADVANCES_SUBMITTED]: [ThesisStatus.ADVISOR_FEEDBACK, ThesisStatus.IN_DEVELOPMENT],
-  [ThesisStatus.ADVISOR_FEEDBACK]: [ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
-  [ThesisStatus.WORK_COMPLETED]: [ThesisStatus.PRESENTATION_SCHEDULED, ThesisStatus.REJECTED],
-  [ThesisStatus.PRESENTATION_SCHEDULED]: [ThesisStatus.PRESENTATION_DONE],
-  [ThesisStatus.PRESENTATION_DONE]: [ThesisStatus.GRADED],
-  [ThesisStatus.GRADED]: [ThesisStatus.APPROVED, ThesisStatus.REJECTED],
-  [ThesisStatus.APPROVED]: [ThesisStatus.PUBLISHED],
-};
-
-// Estados que cada rol puede fijar por sí mismo, los mismos que ofrece su panel.
-// Coordinación conserva todas las transiciones de arriba y ADMIN no tiene límite.
-const ROLE_TARGET_STATUSES: Partial<Record<UserRole, ThesisStatus[]>> = {
-  [UserRole.ADVISOR]: [ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
-  [UserRole.DIRECTOR]: [ThesisStatus.DRAFT_APPROVED, ThesisStatus.DRAFT_IN_PROGRESS],
-  [UserRole.REGISTRO]: [ThesisStatus.REGISTERED],
-};
 
 const THESIS_INCLUDE = {
   student: { include: { user: { select: { firstName: true, lastName: true, email: true } }, career: true } },
@@ -69,6 +33,9 @@ const THESIS_INCLUDE = {
   _count: { select: { advances: true, documents: true } },
 };
 
+const EDITABLE_PROPOSAL: ThesisStatus[] = [ThesisStatus.POSTULATION, ThesisStatus.PROPOSAL_FORM];
+const CLOSED: ThesisStatus[] = [ThesisStatus.APPROVED, ThesisStatus.PUBLISHED, ThesisStatus.REJECTED];
+
 @Injectable()
 export class ThesisWorksService {
   constructor(
@@ -78,6 +45,7 @@ export class ThesisWorksService {
     private readonly milestones: MilestonesService,
     private readonly audit: AuditService,
     private readonly access: ThesisAccessService,
+    private readonly workflow: WorkflowService,
   ) {}
 
   /** Trabajos activos del asesor (para respetar su carga máxima). */
@@ -102,7 +70,8 @@ export class ThesisWorksService {
     return data;
   }
 
-  private invalidateStatsCache() {
+  @OnEvent(STATUS_CHANGED)
+  invalidateStatsCache() {
     this.statsCache.clear();
   }
 
@@ -135,7 +104,7 @@ export class ThesisWorksService {
       include: THESIS_INCLUDE,
     });
 
-    await this.createStatusHistory(thesisWork.id, null, ThesisStatus.POSTULATION, studentId, 'Postulación enviada');
+    await this.createStatusHistory(thesisWork.id, null, ThesisStatus.POSTULATION, student.userId, 'Postulación enviada');
 
     // Plan de hitos del programa: fechas meta desde hoy. No bloquea la
     // postulación si falla; se reintenta al consultar los hitos.
@@ -205,7 +174,7 @@ export class ThesisWorksService {
           },
           orderBy: { version: 'desc' },
         },
-        documents: { orderBy: { createdAt: 'desc' } },
+        documents: { where: { archivedAt: null, ...documentScope(userRole) }, orderBy: { createdAt: 'desc' } },
         meetings: { orderBy: { scheduledAt: 'desc' } },
       },
     });
@@ -213,106 +182,140 @@ export class ThesisWorksService {
     if (!thesisWork) throw new NotFoundException('Trabajo de grado no encontrado');
     this.checkAccess(thesisWork, userId, userRole);
     await this.access.assertIfJuror(id, userId, userRole);
-    return this.risk.attachOne(thesisWork);
+    const actors = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(thesisWork.statusHistory.map((h) => h.changedById))] } },
+      select: { id: true, firstName: true, lastName: true, role: true },
+    });
+    const statusHistory = thesisWork.statusHistory.map((h) => ({ ...h, changedBy: actors.find((a) => a.id === h.changedById) ?? null }));
+    return this.risk.attachOne({ ...thesisWork, statusHistory });
   }
 
   async update(id: string, dto: UpdateThesisWorkDto, userId: string, userRole: UserRole) {
     const thesisWork = await this.findOneRaw(id);
     this.checkAccess(thesisWork, userId, userRole);
 
+    if (userRole === UserRole.STUDENT) {
+      const touchesProposal = dto.title !== undefined || dto.type !== undefined || dto.careerId !== undefined;
+      if (touchesProposal && !EDITABLE_PROPOSAL.includes(thesisWork.status)) {
+        throw new BadRequestException('El título, el tipo y la carrera no cambian después de enviar la propuesta. Solicítalo a Coordinación');
+      }
+      if (CLOSED.includes(thesisWork.status)) throw new BadRequestException('El trabajo está cerrado y no se puede modificar');
+      if (dto.definitiveTopic !== undefined) throw new ForbiddenException('El tema definitivo lo registra Coordinación');
+    }
+    if (userRole === UserRole.ADVISOR) throw new ForbiddenException('El asesor no modifica los datos del trabajo');
+
     const updated = await this.prisma.thesisWork.update({
       where: { id },
       data: dto,
       include: THESIS_INCLUDE,
     });
+    const before = Object.fromEntries(Object.keys(dto).map((key) => [key, (thesisWork as any)[key] ?? null]));
+    await this.audit.log(userId, AuditAction.UPDATE, 'ThesisWork', id, before, { ...dto });
 
     return updated;
   }
 
   async updateStatus(id: string, dto: UpdateStatusDto, changedById: string, changedByRole: UserRole) {
-    const thesisWork = await this.findOneRaw(id);
-    const oldStatus = thesisWork.status;
-
-    // El asesor es el único rol acotado a recursos: solo puede cambiar el estado
-    // de los trabajos que le fueron asignados. El resto (coordinación, dirección,
-    // registro, admin) son staff institucional que actúa sobre cualquier trabajo.
-    if (changedByRole === UserRole.ADVISOR && thesisWork.advisor?.userId !== changedById) {
-      throw new ForbiddenException('No tienes acceso a este trabajo de grado');
+    // El asesor es el único rol acotado a recursos: solo cambia los trabajos que
+    // le asignaron. El resto es staff institucional que actúa sobre cualquiera.
+    if (changedByRole === UserRole.ADVISOR) {
+      const work = await this.findOneRaw(id);
+      if (work.advisor?.userId !== changedById) throw new ForbiddenException('No tienes acceso a este trabajo de grado');
     }
-
-    const roleTargets = ROLE_TARGET_STATUSES[changedByRole];
-    if (roleTargets && !roleTargets.includes(dto.status)) {
-      throw new ForbiddenException(`Tu rol no puede pasar un trabajo a "${dto.status}"`);
+    if (dto.definitiveTopic && dto.status !== ThesisStatus.DRAFT_IN_PROGRESS) {
+      throw new BadRequestException('El tema definitivo se registra al habilitar el anteproyecto');
     }
+    await this.workflow.request(
+      id, dto.status, { id: changedById, role: changedByRole }, dto.notes || dto.rejectionReason,
+      dto.definitiveTopic ? { definitiveTopic: dto.definitiveTopic.trim() } : undefined,
+    );
+    return this.withInclude(id);
+  }
 
-    if (changedByRole !== UserRole.ADMIN && oldStatus !== dto.status) {
-      const allowedNext = ALLOWED_STATUS_TRANSITIONS[oldStatus] ?? [];
-      if (!allowedNext.includes(dto.status)) {
-        throw new BadRequestException(
-          `No se puede cambiar de "${oldStatus}" a "${dto.status}". Transición no permitida.`,
-        );
-      }
+  /** Acciones que el usuario puede hacer ahora y lo que falta para cada una. */
+  async transitions(id: string, user: AccessUser) {
+    await this.access.assertThesis(id, user, 'record');
+    const { status } = await this.findOneRaw(id);
+    return this.workflow.available(id, status, user.role);
+  }
+
+  private withInclude(id: string) {
+    return this.prisma.thesisWork.findUnique({ where: { id }, include: THESIS_INCLUDE });
+  }
+
+  // ── Pasos del estudiante ─────────────────────────────────────────────────
+
+  private async assertOwner(id: string, userId: string) {
+    const work = await this.findOneRaw(id);
+    if (work.student?.userId !== userId) throw new ForbiddenException('No tienes acceso a este trabajo');
+    return work;
+  }
+
+  async submitDraft(id: string, userId: string, notes?: string) {
+    await this.assertOwner(id, userId);
+    await this.workflow.request(id, ThesisStatus.DRAFT_UNDER_REVIEW, { id: userId, role: UserRole.STUDENT }, notes);
+    return this.withInclude(id);
+  }
+
+  /** El autor autoriza, o retira la autorización, antes de que el trabajo se publique. */
+  async authorizePublication(id: string, userId: string, authorized: boolean) {
+    const work = await this.assertOwner(id, userId);
+    if (work.status !== ThesisStatus.APPROVED) {
+      throw new BadRequestException(
+        work.status === ThesisStatus.PUBLISHED
+          ? 'El trabajo ya está publicado. Escribe a Coordinación si necesitas retirarlo'
+          : 'Podrás autorizar la publicación cuando el trabajo esté aprobado',
+      );
     }
-
-    const updated = await this.prisma.thesisWork.update({
+    await this.prisma.thesisWork.update({
       where: { id },
-      data: {
-        status: dto.status,
-        rejectionReason: dto.rejectionReason || null,
-        approvedAt: dto.status === ThesisStatus.APPROVED ? new Date() : undefined,
-        publishedAt: dto.status === ThesisStatus.PUBLISHED ? new Date() : undefined,
-      },
-      include: THESIS_INCLUDE,
+      data: { publicationAuthorizedAt: authorized ? new Date() : null, publicationAuthorizedById: authorized ? userId : null },
     });
-
-    await this.createStatusHistory(id, oldStatus, dto.status, changedById, dto.notes);
-    this.invalidateStatsCache();
-    this.eventEmitter.emit('thesis.status-changed', { thesisWork: updated, oldStatus, newStatus: dto.status });
-
-    return updated;
+    await this.audit.log(userId, AuditAction.UPDATE, 'ThesisWork.publicationAuthorization', id,
+      { authorized: !!work.publicationAuthorizedAt }, { authorized });
+    if (authorized) this.eventEmitter.emit('thesis.publication-authorized', { thesisWorkId: id });
+    return this.withInclude(id);
   }
 
   async assignAdvisor(id: string, dto: AssignAdvisorDto, coordinatorId: string) {
     const [thesisWork, advisor] = await Promise.all([
       this.findOneRaw(id),
-      this.prisma.advisor.findUnique({ where: { id: dto.advisorId } }),
+      this.prisma.advisor.findUnique({
+        where: { id: dto.advisorId },
+        include: { user: { select: { firstName: true, lastName: true, isActive: true } } },
+      }),
     ]);
 
-    if (!advisor) throw new NotFoundException('Asesor no encontrado');
+    if (!advisor?.user.isActive) throw new NotFoundException('Asesor no encontrado o inactivo');
     // Con asesor ya asignado se usa "cambiar asesor" (exige motivo y no
     // retrocede el estado del trabajo a ADVISOR_ASSIGNED).
     if (thesisWork.advisorId) {
       throw new BadRequestException('Este trabajo ya tiene asesor. Usa "Cambiar asesor" e indica el motivo');
     }
 
+    if (thesisWork.status !== ThesisStatus.DRAFT_APPROVED) {
+      throw new BadRequestException('El asesor se asigna cuando Dirección aprueba el anteproyecto');
+    }
     const workload = await this.activeWorkload(dto.advisorId);
 
     if (workload >= advisor.maxWorkload) {
       throw new BadRequestException('El asesor ha alcanzado su carga máxima de trabajos');
     }
 
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.thesisWork.update({
-        where: { id },
-        data: { advisorId: dto.advisorId, status: ThesisStatus.ADVISOR_ASSIGNED },
-        include: THESIS_INCLUDE,
-      }),
-      this.prisma.advisorChange.create({
+    await this.workflow.change(
+      {
+        thesisWorkId: id, from: thesisWork.status, to: ThesisStatus.ADVISOR_ASSIGNED, actorId: coordinatorId,
+        notes: `Asesor asignado: ${advisor.user.firstName} ${advisor.user.lastName}`,
+        data: { advisorId: dto.advisorId },
+      },
+      (tx) => tx.advisorChange.create({
         data: {
-          thesisWorkId: id,
-          fromAdvisorId: thesisWork.advisorId,
-          toAdvisorId: dto.advisorId,
-          reason: 'Asignación inicial',
-          changedById: coordinatorId,
+          thesisWorkId: id, fromAdvisorId: null, toAdvisorId: dto.advisorId,
+          reason: 'Asignación inicial', changedById: coordinatorId,
         },
       }),
-    ]);
-
-    await this.createStatusHistory(id, thesisWork.status, ThesisStatus.ADVISOR_ASSIGNED, coordinatorId, `Asesor asignado`);
-    this.invalidateStatsCache();
-    this.eventEmitter.emit('thesis.advisor-assigned', { thesisWork: updated });
-
-    return updated;
+    );
+    return this.withInclude(id);
   }
 
   // ── Cambio de asesor ─────────────────────────────────────────────────────
@@ -486,24 +489,15 @@ export class ThesisWorksService {
   }
 
   async submitProposal(id: string, firma: string, userId: string) {
-    const work = await this.findOneRaw(id);
-    const student = await this.prisma.student.findFirst({ where: { userId } });
-    if (!student || work.studentId !== student.id) {
-      throw new ForbiddenException('No tienes acceso a este trabajo');
-    }
-    if (!([ThesisStatus.POSTULATION, ThesisStatus.PROPOSAL_FORM] as ThesisStatus[]).includes(work.status)) {
+    const work = await this.assertOwner(id, userId);
+    if (!EDITABLE_PROPOSAL.includes(work.status)) {
       throw new BadRequestException('El trabajo no está en una etapa donde se puede enviar la propuesta');
     }
-
-    const updated = await this.prisma.thesisWork.update({
-      where: { id },
-      data: { firma, status: ThesisStatus.PROPOSAL_REVIEW },
-      include: THESIS_INCLUDE,
+    await this.workflow.change({
+      thesisWorkId: id, from: work.status, to: ThesisStatus.PROPOSAL_REVIEW, actorId: userId,
+      notes: 'Propuesta enviada por el estudiante', data: { firma: firma.trim() },
     });
-
-    await this.createStatusHistory(id, work.status, ThesisStatus.PROPOSAL_REVIEW, userId, 'Propuesta enviada por el estudiante');
-    this.eventEmitter.emit('thesis.proposal-submitted', { thesisWork: updated });
-    return updated;
+    return this.withInclude(id);
   }
 
   private checkAccess(thesisWork: any, userId: string, userRole: UserRole) {

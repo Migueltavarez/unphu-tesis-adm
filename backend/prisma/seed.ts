@@ -102,7 +102,7 @@ async function main() {
   });
   console.log(`Student 3: ${stUser3.email}`);
 
-  // Estudiante 4 — pendiente de pago (PENDING_PAYMENT)
+  // Estudiante 4 — pendiente de pago (CAJA_PENDING)
   const stUser4 = await prisma.user.upsert({
     where: { email: 'pedro.diaz@estudiante.unphu.edu.do' },
     update: {},
@@ -284,7 +284,7 @@ async function main() {
     console.log(`Work 3 created: ${work3.title}`);
   }
 
-  // ─── Trabajo 4: PENDING_PAYMENT ──────────────────────────────
+  // ─── Trabajo 4: CAJA_PENDING ──────────────────────────────
   let work4 = await prisma.thesisWork.findFirst({ where: { studentId: student4.id } });
   if (!work4) {
     work4 = await prisma.thesisWork.create({
@@ -293,7 +293,7 @@ async function main() {
         careerId: iscCareer.id,
         title: 'Desarrollo de una Aplicación Móvil para la Gestión de Citas Médicas en Clínicas Privadas',
         type: WorkType.MONOGRAFICO,
-        status: ThesisStatus.PENDING_PAYMENT,
+        status: ThesisStatus.CAJA_PENDING,
         abstract: 'Aplicación móvil multiplataforma para optimizar la gestión de citas en clínicas privadas dominicanas.',
         keywords: ['aplicación móvil', 'salud digital', 'React Native', 'gestión de citas'],
         year: 2024,
@@ -301,7 +301,7 @@ async function main() {
     });
 
     await prisma.payment.create({ data: { thesisWorkId: work4.id, amount: 3500, status: PaymentStatus.PENDING } });
-    await prisma.statusHistory.create({ data: { thesisWorkId: work4.id, fromStatus: null, toStatus: ThesisStatus.PENDING_PAYMENT, changedById: student4.userId } });
+    await prisma.statusHistory.create({ data: { thesisWorkId: work4.id, fromStatus: null, toStatus: ThesisStatus.CAJA_PENDING, changedById: student4.userId } });
 
     console.log(`Work 4 created: ${work4.title}`);
   }
@@ -320,7 +320,7 @@ async function main() {
   console.log('  ana.martinez@estudiante.unphu.edu.do   / Estudiante@2024  (IN_DEVELOPMENT)');
   console.log('  luis.santos@estudiante.unphu.edu.do    / Estudiante@2024  (ADVANCES_SUBMITTED)');
   console.log('  maria.perez@estudiante.unphu.edu.do    / Estudiante@2024  (PRESENTATION_SCHEDULED)');
-  console.log('  pedro.diaz@estudiante.unphu.edu.do     / Estudiante@2024  (PENDING_PAYMENT)');
+  console.log('  pedro.diaz@estudiante.unphu.edu.do     / Estudiante@2024  (CAJA_PENDING)');
 }
 
 main()

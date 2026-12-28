@@ -21,6 +21,8 @@ import {
   ChangeAdvisorDto,
   ThesisWorkQueryDto,
   SubmitProposalDto,
+  SubmitDraftDto,
+  PublicationAuthorizationDto,
 } from './dto/thesis-work.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
@@ -143,6 +145,30 @@ export class ThesisWorksController {
     @CurrentUser('role') role: UserRole,
   ) {
     return this.thesisWorksService.updateStatus(id, dto, userId, role);
+  }
+
+  @Get(':id/transitions')
+  @ApiOperation({ summary: 'Cambios de estado que puede hacer el usuario y requisitos que faltan' })
+  transitions(@Param('id') id: string, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.transitions(id, user);
+  }
+
+  @Post(':id/submit-draft')
+  @Roles(UserRole.STUDENT)
+  @ApiOperation({ summary: 'Estudiante envía el anteproyecto a Dirección' })
+  submitDraft(@Param('id') id: string, @Body() dto: SubmitDraftDto, @CurrentUser('id') userId: string) {
+    return this.thesisWorksService.submitDraft(id, userId, dto.notes);
+  }
+
+  @Patch(':id/publication-authorization')
+  @Roles(UserRole.STUDENT)
+  @ApiOperation({ summary: 'El autor autoriza (o retira) la publicación de su trabajo' })
+  authorizePublication(
+    @Param('id') id: string,
+    @Body() dto: PublicationAuthorizationDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.thesisWorksService.authorizePublication(id, userId, dto.authorized);
   }
 
   @Patch(':id/submit-proposal')

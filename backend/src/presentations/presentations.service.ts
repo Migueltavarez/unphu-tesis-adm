@@ -2,8 +2,11 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { ArrayMinSize, ArrayUnique, IsArray, IsDateString, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ThesisStatus } from '@prisma/client';
+import { AuditAction, ThesisStatus } from '@prisma/client';
+import { Actor, WorkflowService } from '../workflow/workflow.service';
+import { PASSING_GRADE, average } from '../workflow/workflow.rules';
 import { JUROR_ROLES } from '../common/access/thesis-access.service';
 
 const GRADABLE: ThesisStatus[] = [
@@ -34,7 +37,9 @@ export class RecordGradeDto {
 export class PresentationsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly eventEmitter: EventEmitter2,
+    private readonly workflow: WorkflowService,
+    private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
 
   /** Valida que cada jurado sea una cuenta activa con ese rol y devuelve sus nombres para mostrar. */
@@ -52,36 +57,39 @@ export class PresentationsService {
     });
   }
 
-  async schedule(thesisWorkId: string, dto: SchedulePresentationDto) {
+  async schedule(thesisWorkId: string, dto: SchedulePresentationDto, actorId: string) {
     const thesisWork = await this.prisma.thesisWork.findUnique({ where: { id: thesisWorkId } });
     if (!thesisWork) throw new NotFoundException('Trabajo de grado no encontrado');
 
+    if (new Date(dto.scheduledAt) <= new Date()) throw new BadRequestException('La fecha de la defensa debe ser futura');
+
     const existing = await this.prisma.presentation.findUnique({ where: { thesisWorkId } });
     if (existing) throw new BadRequestException('Ya existe una presentación programada');
+    if (thesisWork.status !== ThesisStatus.WORK_COMPLETED) {
+      throw new BadRequestException('La defensa se programa cuando el asesor marca el trabajo como completado');
+    }
 
     const juryMembers = await this.resolveJury(dto.juryUserIds);
-    const presentation = await this.prisma.presentation.create({
-      data: {
-        thesisWorkId,
-        scheduledAt: new Date(dto.scheduledAt),
-        location: dto.location,
-        virtualLink: dto.virtualLink,
-        juryMembers,
-        jurors: { create: dto.juryUserIds.map((userId) => ({ userId })) },
-        notes: dto.notes,
+    return this.workflow.change(
+      {
+        thesisWorkId, from: thesisWork.status, to: ThesisStatus.PRESENTATION_SCHEDULED, actorId,
+        notes: `Defensa programada. Jurado: ${juryMembers.join(', ')}`,
       },
-    });
-
-    await this.prisma.thesisWork.update({
-      where: { id: thesisWorkId },
-      data: { status: ThesisStatus.PRESENTATION_SCHEDULED },
-    });
-
-    this.eventEmitter.emit('presentation.scheduled', { presentation });
-    return presentation;
+      (tx) => tx.presentation.create({
+        data: {
+          thesisWorkId,
+          scheduledAt: new Date(dto.scheduledAt),
+          location: dto.location,
+          virtualLink: dto.virtualLink,
+          juryMembers,
+          jurors: { create: dto.juryUserIds.map((userId) => ({ userId })) },
+          notes: dto.notes,
+        },
+      }),
+    );
   }
 
-  async reschedule(thesisWorkId: string, dto: SchedulePresentationDto) {
+  async reschedule(thesisWorkId: string, dto: SchedulePresentationDto, actorId: string) {
     const existing = await this.prisma.presentation.findUnique({ where: { thesisWorkId } });
     if (!existing) throw new NotFoundException('No hay presentación programada para este trabajo');
 
@@ -105,26 +113,22 @@ export class PresentationsService {
         notes: dto.notes ?? null,
       },
     });
+    const moved = existing.scheduledAt.getTime() !== updated.scheduledAt.getTime()
+      || existing.location !== updated.location || existing.virtualLink !== updated.virtualLink;
+    await this.audit.log(actorId, AuditAction.UPDATE, 'Presentation', existing.id,
+      { scheduledAt: existing.scheduledAt, juryMembers: existing.juryMembers, location: existing.location },
+      { scheduledAt: updated.scheduledAt, juryMembers, location: updated.location });
+    if (moved) this.events.emit('presentation.rescheduled', { thesisWorkId });
     // Si solo faltaba la nota de quien se quitó, el resultado queda completo.
-    await this.applyResult(thesisWorkId);
+    await this.applyResult(thesisWorkId, actorId);
     return updated;
   }
 
-  async markCompleted(thesisWorkId: string) {
+  async markCompleted(thesisWorkId: string, actor: Actor) {
     const presentation = await this.prisma.presentation.findUnique({ where: { thesisWorkId } });
     if (!presentation) throw new NotFoundException('Presentación no encontrada');
-
-    const updated = await this.prisma.presentation.update({
-      where: { thesisWorkId },
-      data: { completed: true, completedAt: new Date() },
-    });
-
-    await this.prisma.thesisWork.update({
-      where: { id: thesisWorkId },
-      data: { status: ThesisStatus.PRESENTATION_DONE },
-    });
-
-    return updated;
+    await this.workflow.request(thesisWorkId, ThesisStatus.PRESENTATION_DONE, actor);
+    return this.prisma.presentation.findUnique({ where: { thesisWorkId } });
   }
 
   async recordGrade(thesisWorkId: string, dto: RecordGradeDto, evaluatorUserId: string) {
@@ -167,17 +171,18 @@ export class PresentationsService {
         writtenGrade: dto.writtenGrade,
         oralGrade: dto.oralGrade,
         finalGrade: dto.finalGrade,
-        approved: dto.finalGrade >= 70,
+        approved: dto.finalGrade >= PASSING_GRADE,
         observations: dto.observations,
       },
     });
 
-    await this.applyResult(thesisWorkId);
+    await this.audit.log(evaluatorUserId, AuditAction.CREATE, 'Grade', grade.id, undefined, { thesisWorkId, finalGrade: dto.finalGrade });
+    await this.applyResult(thesisWorkId, evaluatorUserId);
     return grade;
   }
 
   /** Con notas parciales el trabajo queda en GRADED; con todas, se aprueba o rechaza por promedio. */
-  private async applyResult(thesisWorkId: string) {
+  private async applyResult(thesisWorkId: string, actorId: string) {
     const [presentation, grades, work] = await Promise.all([
       this.prisma.presentation.findUnique({ where: { thesisWorkId }, include: { jurors: true } }),
       this.prisma.grade.findMany({ where: { thesisWorkId } }),
@@ -188,12 +193,17 @@ export class PresentationsService {
     const juryGrades = grades.filter((g) => presentation.jurors.some((j) => j.userId === g.evaluatorId));
     // juryMembers puede traer nombres antiguos sin cuenta: mientras falten, no se decide.
     const expected = Math.max(presentation.jurors.length, presentation.juryMembers.length);
-    let status: ThesisStatus = ThesisStatus.GRADED;
-    if (juryGrades.length >= expected) {
-      const average = juryGrades.reduce((sum, g) => sum + (g.finalGrade || 0), 0) / juryGrades.length;
-      status = average >= 70 ? ThesisStatus.APPROVED : ThesisStatus.REJECTED;
+    const progress = `${juryGrades.length} de ${expected} calificaciones registradas`;
+    if (work.status !== ThesisStatus.GRADED) {
+      await this.workflow.change({ thesisWorkId, from: work.status, to: ThesisStatus.GRADED, actorId, notes: progress });
     }
-    await this.prisma.thesisWork.update({ where: { id: thesisWorkId }, data: { status } });
+    if (juryGrades.length < expected) return;
+    const mean = average(juryGrades.map((g) => g.finalGrade || 0));
+    await this.workflow.change({
+      thesisWorkId, from: ThesisStatus.GRADED, actorId,
+      to: mean >= PASSING_GRADE ? ThesisStatus.APPROVED : ThesisStatus.REJECTED,
+      notes: `Promedio del jurado: ${Math.round(mean * 10) / 10}`,
+    });
   }
 
   async getGrades(thesisWorkId: string) {

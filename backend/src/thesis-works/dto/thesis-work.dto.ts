@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsString,
   IsEnum,
   IsOptional,
@@ -40,11 +42,6 @@ export class CreateThesisWorkDto {
 }
 
 export class UpdateThesisWorkDto extends PartialType(CreateThesisWorkDto) {
-  @ApiPropertyOptional({ description: 'Firma digital del estudiante en la propuesta' })
-  @IsOptional()
-  @IsString()
-  firma?: string;
-
   @ApiPropertyOptional({ description: 'Tema definitivo acordado en reunión con Director' })
   @IsOptional()
   @IsString()
@@ -53,9 +50,26 @@ export class UpdateThesisWorkDto extends PartialType(CreateThesisWorkDto) {
 }
 
 export class SubmitProposalDto {
-  @ApiProperty({ description: 'Firma digital del estudiante' })
+  @ApiProperty({ description: 'Firma del estudiante (nombre escrito)' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @MinLength(3, { message: 'Escribe tu nombre completo como firma' })
+  @MaxLength(150)
   firma: string;
+}
+
+export class SubmitDraftDto {
+  @ApiPropertyOptional({ description: 'Nota para Dirección' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
+export class PublicationAuthorizationDto {
+  @ApiProperty()
+  @IsBoolean()
+  authorized: boolean;
 }
 
 export class UpdateStatusDto {
@@ -72,6 +86,12 @@ export class UpdateStatusDto {
   @IsOptional()
   @IsString()
   rejectionReason?: string;
+
+  @ApiPropertyOptional({ description: 'Tema definitivo acordado con Dirección (al habilitar el anteproyecto)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  definitiveTopic?: string;
 }
 
 export class AssignAdvisorDto {

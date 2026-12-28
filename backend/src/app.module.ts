@@ -6,6 +6,8 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { AccessModule } from './common/access/access.module';
+import { WorkflowModule } from './workflow/workflow.module';
+import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
@@ -41,6 +43,8 @@ import { ExtensionsModule } from './extensions/extensions.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     AccessModule,
+    StorageModule,
+    WorkflowModule,
     AuthModule,
     UsersModule,
     StudentsModule,

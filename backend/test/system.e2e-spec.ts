@@ -82,6 +82,9 @@ afterAll(async () => {
           await prisma.statusHistory.deleteMany({ where: { thesisWorkId: work.id } });
           await prisma.payment.deleteMany({ where: { thesisWorkId: work.id } });
           await prisma.advance.deleteMany({ where: { thesisWorkId: work.id } });
+          await prisma.grade.deleteMany({ where: { thesisWorkId: work.id } });
+          await prisma.presentation.deleteMany({ where: { thesisWorkId: work.id } });
+          await prisma.document.deleteMany({ where: { thesisWorkId: work.id } });
         }
         await prisma.thesisWork.deleteMany({ where: { studentId: student.id } });
         await prisma.student.delete({ where: { id: student.id } });
@@ -667,23 +670,50 @@ describe('Thesis Works – Development to Publication', () => {
     expect(res.body.status).toBe('FACULTY_MEETING');
   });
 
-  it('T70 – PATCH assign-advisor coordinator assigns Dr. García', async () => {
-    const advisorRecord = await prisma.advisor.findFirst({
-      where: { user: { email: 'dr.garcia@unphu.edu.do' } },
-    });
+  // El recorrido completo con sus requisitos: cada paso lo da quien le corresponde.
+  let directorToken: string;
+  const status = (to: string, token: string, notes?: string) =>
+    PATCH(`thesis-works/${thesisWorkId}/status`, { status: to, notes }, token);
+  const PDF = Buffer.from('%PDF-1.4\nprueba');
+  const upload = (type: string, token: string) => api()
+    .post(`/api/v1/thesis-works/${thesisWorkId}/documents`).set('Authorization', `Bearer ${token}`)
+    .field('type', type).attach('file', PDF, { filename: `${type}.pdf`, contentType: 'application/pdf' });
+
+  it('T70 – no se asigna asesor sin anteproyecto aprobado → 400', async () => {
+    const advisorRecord = await prisma.advisor.findFirst({ where: { user: { email: 'dr.garcia@unphu.edu.do' } } });
     advisorId = advisorRecord!.id;
-    const res = await PATCH(`thesis-works/${thesisWorkId}/assign-advisor`, {
-      advisorId,
-    }, coordinatorToken);
+    const res = await PATCH(`thesis-works/${thesisWorkId}/assign-advisor`, { advisorId }, coordinatorToken);
+    expect(res.status).toBe(400);
+  });
+
+  it('T70b – anteproyecto: sin documento no se envía; Dirección lo devuelve con motivo y luego lo aprueba', async () => {
+    directorToken = (await POST('auth/login', { email: 'director.academico@unphu.edu.do', password: 'Director@UNPHU2024' })).body.accessToken;
+    expect((await status('DRAFT_IN_PROGRESS', coordinatorToken)).status).toBe(200);
+
+    const early = await POST(`thesis-works/${thesisWorkId}/submit-draft`, {}, studentToken);
+    expect(early.status).toBe(400);
+    expect(String(early.body.message)).toContain('Falta el anteproyecto');
+
+    expect((await upload('DRAFT', studentToken)).status).toBe(201);
+    expect((await POST(`thesis-works/${thesisWorkId}/submit-draft`, {}, studentToken)).body.status).toBe('DRAFT_UNDER_REVIEW');
+    expect((await status('DRAFT_IN_PROGRESS', directorToken)).status).toBe(400); // sin motivo
+    expect((await status('DRAFT_IN_PROGRESS', directorToken, 'Delimita mejor el alcance')).status).toBe(200);
+
+    const v2 = await upload('DRAFT', studentToken);
+    expect(v2.body.version).toBe(2);
+    expect((await POST(`thesis-works/${thesisWorkId}/submit-draft`, {}, studentToken)).status).toBe(201);
+    expect((await status('DRAFT_APPROVED', directorToken)).status).toBe(200);
+  });
+
+  it('T70c – PATCH assign-advisor coordinator assigns Dr. García', async () => {
+    const res = await PATCH(`thesis-works/${thesisWorkId}/assign-advisor`, { advisorId }, coordinatorToken);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ADVISOR_ASSIGNED');
     expect(res.body.advisor.user.email).toBe('dr.garcia@unphu.edu.do');
   });
 
   it('T71 – PATCH assign-advisor student cannot assign → 403', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/assign-advisor`, {
-      advisorId,
-    }, studentToken);
+    const res = await PATCH(`thesis-works/${thesisWorkId}/assign-advisor`, { advisorId }, studentToken);
     expect(res.status).toBe(403);
   });
 
@@ -693,74 +723,90 @@ describe('Thesis Works – Development to Publication', () => {
     expect(res.body.id).toBe(thesisWorkId);
   });
 
-  it('T73 – PATCH status → WORK_STARTED', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'WORK_STARTED',
-    }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('WORK_STARTED');
+  it('T73 – el asesor inicia el trabajo y lo pasa a desarrollo', async () => {
+    expect((await status('WORK_STARTED', advisorToken)).body.status).toBe('WORK_STARTED');
+    expect((await status('IN_DEVELOPMENT', advisorToken)).body.status).toBe('IN_DEVELOPMENT');
   });
 
-  it('T74 – PATCH status → IN_DEVELOPMENT', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'IN_DEVELOPMENT',
-    }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('IN_DEVELOPMENT');
+  it('T74 – no se completa sin avances aprobados y GET /transitions dice qué falta', async () => {
+    expect((await status('WORK_COMPLETED', advisorToken)).status).toBe(400);
+    const list = await GET(`thesis-works/${thesisWorkId}/transitions`, advisorToken);
+    const complete = list.body.find((t: any) => t.to === 'WORK_COMPLETED');
+    expect(complete.missing).toEqual(['El asesor debe haber aprobado al menos un avance']);
   });
 
-  it('T75 – PATCH status → WORK_COMPLETED', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'WORK_COMPLETED',
-      notes: 'Trabajo finalizado y entregado',
-    }, coordinatorToken);
+  it('T75 – avance enviado y aprobado → WORK_COMPLETED', async () => {
+    const adv = await POST(`thesis-works/${thesisWorkId}/advances`, {
+      title: 'Capítulo uno', description: 'Introducción y planteamiento del problema completos.',
+    }, studentToken);
+    expect(adv.status).toBe(201);
+    expect((await status('WORK_COMPLETED', coordinatorToken)).status).toBe(400); // avance sin revisar
+    expect((await PATCH(`thesis-works/${thesisWorkId}/advances/${adv.body.id}/review`, { status: 'APPROVED' }, advisorToken)).status).toBe(200);
+    const res = await status('WORK_COMPLETED', advisorToken);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('WORK_COMPLETED');
   });
 
-  it('T76 – PATCH status → PRESENTATION_SCHEDULED', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'PRESENTATION_SCHEDULED',
+  it('T76 – la defensa se programa con fecha futura y jurado, no con un cambio de estado', async () => {
+    expect((await status('PRESENTATION_SCHEDULED', coordinatorToken)).status).toBe(400);
+    const jurado = await prisma.user.findUniqueOrThrow({ where: { email: 'jurado1@unphu.edu.do' } });
+    const schedule = (days: number) => POST(`thesis-works/${thesisWorkId}/presentation/schedule`, {
+      scheduledAt: new Date(Date.now() + days * 86400000).toISOString(), juryUserIds: [jurado.id], location: 'Sala 1',
     }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('PRESENTATION_SCHEDULED');
+    expect((await schedule(-1)).status).toBe(400);
+    expect((await schedule(5)).status).toBe(201);
+    expect((await GET(`thesis-works/${thesisWorkId}`, coordinatorToken)).body.status).toBe('PRESENTATION_SCHEDULED');
   });
 
-  it('T77 – PATCH status → PRESENTATION_DONE', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'PRESENTATION_DONE',
-    }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('PRESENTATION_DONE');
+  it('T77 – no se marca realizada antes de su fecha', async () => {
+    expect((await PATCH(`thesis-works/${thesisWorkId}/presentation/complete`, {}, coordinatorToken)).status).toBe(400);
+    await prisma.presentation.update({ where: { thesisWorkId }, data: { scheduledAt: new Date(Date.now() - 3600000) } });
+    expect((await PATCH(`thesis-works/${thesisWorkId}/presentation/complete`, {}, coordinatorToken)).status).toBe(200);
   });
 
-  it('T78 – PATCH status → GRADED', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'GRADED',
-      notes: 'Calificación registrada',
-    }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('GRADED');
+  it('T78 – la aprobación sale de las notas del jurado, no de Coordinación', async () => {
+    expect((await status('APPROVED', coordinatorToken)).status).toBe(400);
+    const res = await POST(`thesis-works/${thesisWorkId}/presentation/grades`, { writtenGrade: 90, oralGrade: 88, finalGrade: 89 }, juradoToken);
+    expect(res.status).toBe(201);
+    const work = await GET(`thesis-works/${thesisWorkId}`, coordinatorToken);
+    expect(work.body.status).toBe('APPROVED');
+    expect(work.body.approvedAt).toBeTruthy();
   });
 
-  it('T79 – PATCH status → APPROVED', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'APPROVED',
-      notes: 'Aprobado por el jurado con distinción',
-    }, coordinatorToken);
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('APPROVED');
-    expect(res.body.approvedAt).toBeDefined();
+  it('T79 – publicar exige documento final aprobado y autorización del autor', async () => {
+    const before = await status('PUBLISHED', coordinatorToken);
+    expect(before.status).toBe(400);
+    expect(String(before.body.message)).toContain('documento final');
+
+    const final = await upload('FINAL_WORK', studentToken);
+    expect(final.status).toBe(201);
+    expect((await PATCH(`thesis-works/${thesisWorkId}/documents/${final.body.id}/review`, { status: 'APPROVED' }, studentToken)).status).toBe(403);
+    expect((await PATCH(`thesis-works/${thesisWorkId}/documents/${final.body.id}/review`, { status: 'APPROVED' }, advisorToken)).status).toBe(200);
+
+    expect((await PATCH(`thesis-works/${thesisWorkId}/publication-authorization`, { authorized: true }, coordinatorToken)).status).toBe(403);
+    expect((await PATCH(`thesis-works/${thesisWorkId}/publication-authorization`, { authorized: true }, studentToken)).status).toBe(200);
   });
 
-  it('T80 – PATCH status → PUBLISHED (admin)', async () => {
-    const res = await PATCH(`thesis-works/${thesisWorkId}/status`, {
-      status: 'PUBLISHED',
-      notes: 'Publicado en el repositorio institucional',
-    }, adminToken);
+  it('T80 – PATCH status → PUBLISHED', async () => {
+    await prisma.thesisWork.update({ where: { id: thesisWorkId }, data: { abstract: 'Resumen del trabajo de prueba.' } });
+    const res = await status('PUBLISHED', coordinatorToken);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('PUBLISHED');
-    expect(res.body.publishedAt).toBeDefined();
+    expect(res.body.publishedAt).toBeTruthy();
+  });
+
+  it('T80b – el historial cuenta todo el recorrido y cada parte recibió su aviso', async () => {
+    const { body } = await GET(`thesis-works/${thesisWorkId}`, coordinatorToken);
+    const steps = body.statusHistory.map((h: any) => h.toStatus);
+    for (const s of ['DRAFT_UNDER_REVIEW', 'ADVANCES_SUBMITTED', 'GRADED', 'APPROVED', 'PUBLISHED']) expect(steps).toContain(s);
+    expect(body.statusHistory.every((h: any) => h.changedBy)).toBe(true);
+
+    const titles = async (email: string) => (await prisma.notification.findMany({
+      where: { user: { email }, metadata: { path: ['thesisWorkId'], equals: thesisWorkId } },
+    })).map((n) => n.title);
+    expect(await titles(TEST_EMAIL)).toEqual(expect.arrayContaining(['Pago confirmado', 'Tu anteproyecto necesita correcciones', 'Tu defensa está programada', 'Tu trabajo está publicado']));
+    expect(await titles('dr.garcia@unphu.edu.do')).toEqual(expect.arrayContaining(['Nuevo trabajo asignado', 'Defensa programada']));
+    expect(await titles('jurado1@unphu.edu.do')).toEqual(expect.arrayContaining(['Eres jurado de una defensa']));
   });
 });
 
@@ -819,13 +865,13 @@ describe('Advances Module', () => {
     expect(upload.status).toBe(403);
   });
 
-  it('T83d – documents: Registro can read but not upload', async () => {
+  it('T83d – documents: Registro lee el expediente y no sube el trabajo del estudiante', async () => {
     const list = await GET(`thesis-works/${advanceThesisWorkId}/documents`, registroToken);
     expect(list.status).toBe(200);
     const upload = await api()
       .post(`/api/v1/thesis-works/${advanceThesisWorkId}/documents`)
       .set('Authorization', `Bearer ${registroToken}`)
-      .field('type', 'OTHER')
+      .field('type', 'FINAL_WORK')
       .attach('file', Buffer.from('%PDF-1.4'), { filename: 'x.pdf', contentType: 'application/pdf' });
     expect(upload.status).toBe(403);
   });

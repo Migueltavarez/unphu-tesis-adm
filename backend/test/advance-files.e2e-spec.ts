@@ -13,6 +13,10 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
 
+// R2 ficticio: sin estas claves los archivos irían a la carpeta local.
+process.env.R2_ACCOUNT_ID = 'cuenta-de-prueba';
+process.env.R2_ACCESS_KEY_ID = 'x';
+process.env.R2_SECRET_ACCESS_KEY = 'x';
 jest.spyOn(NotificationsService.prototype, 'sendEmail').mockResolvedValue(undefined);
 const s3Send = jest.spyOn(S3Client.prototype, 'send') as jest.SpyInstance;
 

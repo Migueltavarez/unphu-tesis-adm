@@ -11,7 +11,13 @@ import { CreateAdvanceDto, CreateAdvanceCommentDto, ReviewAdvanceDto } from './d
 import { AdvanceStatus, FeedbackSeverity, ThesisStatus, UserRole } from '@prisma/client';
 import { ThesisAccessService } from '../common/access/thesis-access.service';
 import { FeedbackService } from '../feedback/feedback.service';
+import { WorkflowService } from '../workflow/workflow.service';
 import { DocumentsService } from '../documents/documents.service';
+
+// Etapas en las que el estudiante trabaja con su asesor.
+const ACCEPTS_ADVANCES: ThesisStatus[] = [
+  ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT, ThesisStatus.ADVANCES_SUBMITTED, ThesisStatus.ADVISOR_FEEDBACK,
+];
 
 @Injectable()
 export class AdvancesService {
@@ -21,6 +27,7 @@ export class AdvancesService {
     private readonly eventEmitter: EventEmitter2,
     private readonly feedback: FeedbackService,
     private readonly access: ThesisAccessService,
+    private readonly workflow: WorkflowService,
   ) {}
 
   async create(thesisWorkId: string, dto: CreateAdvanceDto, studentUserId: string, file?: Express.Multer.File) {
@@ -32,6 +39,10 @@ export class AdvancesService {
     if (!work) throw new NotFoundException('Trabajo de grado no encontrado');
     if (work.student?.userId !== studentUserId) {
       throw new ForbiddenException('No puedes enviar avances a un trabajo que no es tuyo');
+    }
+
+    if (!ACCEPTS_ADVANCES.includes(work.status)) {
+      throw new BadRequestException('Podrás enviar avances cuando tu asesor inicie la etapa de desarrollo');
     }
 
     // El archivo se guarda antes de registrar el avance: si falla, no queda un avance sin su PDF.
@@ -150,13 +161,13 @@ export class AdvancesService {
   /** URL temporal del PDF. La pueden pedir los mismos que leen el avance. */
   async getFileUrl(id: string, thesisWorkId: string, userId: string, role: UserRole) {
     await this.assertAccess(thesisWorkId, userId, role, 'read');
-    const advance = await this.prisma.advance.findFirst({ where: { id, thesisWorkId }, select: { fileUrl: true } });
+    const advance = await this.prisma.advance.findFirst({ where: { id, thesisWorkId }, select: { fileUrl: true, fileName: true } });
     if (!advance) throw new NotFoundException('Avance no encontrado');
     // Los avances antiguos solo guardaron el nombre ("uploads/…"): su archivo no existe.
     if (!advance.fileUrl?.startsWith(`${thesisWorkId}/`)) {
       throw new NotFoundException('El archivo de este avance no se guardó. El estudiante debe enviarlo de nuevo');
     }
-    return this.documents.signedUrl(advance.fileUrl);
+    return this.documents.signedUrl(advance.fileUrl, advance.fileName);
   }
 
   async review(id: string, thesisWorkId: string, dto: ReviewAdvanceDto, reviewerId: string, role: UserRole) {
@@ -222,12 +233,7 @@ export class AdvancesService {
     const work = await this.prisma.thesisWork.findUnique({ where: { id: thesisWorkId } });
     if (!work || !fromAny.includes(work.status)) return;
 
-    await this.prisma.$transaction([
-      this.prisma.thesisWork.update({ where: { id: thesisWorkId }, data: { status: to } }),
-      this.prisma.statusHistory.create({
-        data: { thesisWorkId, fromStatus: work.status, toStatus: to, changedById, notes },
-      }),
-    ]);
+    await this.workflow.change({ thesisWorkId, from: work.status, to, actorId: changedById, notes });
   }
 
   async addComment(advanceId: string, dto: CreateAdvanceCommentDto, authorId: string, authorRole: UserRole) {

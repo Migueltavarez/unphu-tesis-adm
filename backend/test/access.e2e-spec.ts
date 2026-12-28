@@ -268,14 +268,13 @@ describe('Listado, cambios de estado y pagos', () => {
     const steps: [string, ThesisStatus, ThesisStatus][] = [
       ['advisor', ThesisStatus.ADVISOR_ASSIGNED, ThesisStatus.WORK_STARTED],
       ['advisor', ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT],
-      ['advisor', ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
       ['director', ThesisStatus.DRAFT_UNDER_REVIEW, ThesisStatus.DRAFT_APPROVED],
       ['director', ThesisStatus.DRAFT_UNDER_REVIEW, ThesisStatus.DRAFT_IN_PROGRESS],
       ['registro', ThesisStatus.REGISTRO_PROCESSING, ThesisStatus.REGISTERED],
     ];
     for (const [who, from, to] of steps) {
       await withStatus(from, async () => {
-        const res = await call('patch', `thesis-works/${workId}/status`, who, { status: to });
+        const res = await call('patch', `thesis-works/${workId}/status`, who, { status: to, notes: 'Motivo del cambio de prueba' });
         expect({ who, to, status: res.status }).toEqual({ who, to, status: 200 });
       });
     }

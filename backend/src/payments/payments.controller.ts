@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { IsString, IsNumber, IsPositive, IsOptional } from 'class-validator';
+import { IsString, IsNumber, IsPositive, IsOptional, IsNotEmpty } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentStatus, UserRole } from '@prisma/client';
 import { PaymentsService } from './payments.service';
@@ -39,6 +39,7 @@ class CajaConfirmDto {
 class RejectPaymentDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty({ message: 'Indica el motivo de la devolución' })
   reason: string;
 }
 

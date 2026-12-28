@@ -490,6 +490,8 @@ describe('Presentations Module', () => {
     if (presWorkId) {
       await prisma.grade.deleteMany({ where: { thesisWorkId: presWorkId } }).catch(() => {});
       await prisma.presentation.deleteMany({ where: { thesisWorkId: presWorkId } }).catch(() => {});
+      // La defensa solo se programa cuando el asesor dio el trabajo por completado.
+      await prisma.thesisWork.update({ where: { id: presWorkId }, data: { status: 'WORK_COMPLETED' } });
     }
   });
 
