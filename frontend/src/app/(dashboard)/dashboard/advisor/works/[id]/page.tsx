@@ -122,66 +122,6 @@ export default function AdvisorWorkDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main */}
         <div className="lg:col-span-2 space-y-6">
-          <AbstractCard work={work} editable={work.status !== 'PUBLISHED' && work.status !== 'REJECTED'} invalidateKey={['advisor-work', id]} />
-
-          <DocumentsCard workId={work.id} invalidateKey={['advisor-work', id]} />
-
-          {/* Documento de tesis – nodos */}
-          {thesisDoc && (() => {
-            const flatNodes = (nodes: any[]): any[] => nodes.flatMap((n) => [n, ...flatNodes(n.children ?? [])]);
-            const allNodes: any[] = flatNodes(thesisDoc.nodes ?? []).sort((a, b) => a.order - b.order);
-            const pending = allNodes.filter((n) => n.status === 'PENDING_REVIEW');
-            const NODE_STATUS_COLORS: Record<string, string> = {
-              DRAFT: 'bg-gray-100 text-gray-500',
-              IN_PROGRESS: 'bg-blue-50 text-blue-600',
-              PENDING_REVIEW: 'bg-amber-50 text-amber-700',
-              RETURNED: 'bg-red-50 text-red-600',
-              APPROVED: 'bg-green-50 text-green-700',
-            };
-            const NODE_STATUS_LABELS: Record<string, string> = {
-              DRAFT: 'Borrador', IN_PROGRESS: 'En progreso',
-              PENDING_REVIEW: 'Pendiente revisión', RETURNED: 'Devuelto', APPROVED: 'Aprobado',
-            };
-            return (
-              <div className="card overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-                  <h2 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
-                    <BookOpen className="w-4 h-4" />
-                    Documento de tesis
-                    {pending.length > 0 && (
-                      <span className="bg-amber-500 text-white text-xs rounded-full px-1.5">{pending.length} pendiente{pending.length !== 1 ? 's' : ''}</span>
-                    )}
-                  </h2>
-                  <span className="text-xs text-gray-400">{allNodes.length} secciones</span>
-                </div>
-                <div className="divide-y divide-gray-50">
-                  {allNodes.map((node) => (
-                    <Link
-                      key={node.id}
-                      href={`/dashboard/advisor/review/${node.id}`}
-                      className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50 transition-colors group"
-                    >
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${NODE_STATUS_COLORS[node.status] ?? 'bg-gray-100 text-gray-500'}`}>
-                        {NODE_STATUS_LABELS[node.status] ?? node.status}
-                      </span>
-                      <span className="text-sm text-gray-800 flex-1 truncate">{node.name}</span>
-                      {node.status === 'PENDING_REVIEW' && (
-                        <Eye className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                      )}
-                      <ChevronRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-gray-500 flex-shrink-0" />
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Chat con el estudiante */}
-          <ChatPanel
-            thesisWorkId={id}
-            title={`Chat con ${work.student?.user?.firstName ?? 'el estudiante'} ${work.student?.user?.lastName ?? ''}`}
-          />
-
           {/* Advances */}
           <FeedbackChecklist workId={id} title="Checklist de retroalimentación" />
 
@@ -255,6 +195,66 @@ export default function AdvisorWorkDetailPage() {
               </div>
             )}
           </div>
+          <AbstractCard work={work} editable={work.status !== 'PUBLISHED' && work.status !== 'REJECTED'} invalidateKey={['advisor-work', id]} />
+
+          <DocumentsCard workId={work.id} invalidateKey={['advisor-work', id]} />
+
+          {/* Documento de tesis – nodos */}
+          {thesisDoc && (() => {
+            const flatNodes = (nodes: any[]): any[] => nodes.flatMap((n) => [n, ...flatNodes(n.children ?? [])]);
+            const allNodes: any[] = flatNodes(thesisDoc.nodes ?? []).sort((a, b) => a.order - b.order);
+            const pending = allNodes.filter((n) => n.status === 'PENDING_REVIEW');
+            const NODE_STATUS_COLORS: Record<string, string> = {
+              DRAFT: 'bg-gray-100 text-gray-500',
+              IN_PROGRESS: 'bg-blue-50 text-blue-600',
+              PENDING_REVIEW: 'bg-amber-50 text-amber-700',
+              RETURNED: 'bg-red-50 text-red-600',
+              APPROVED: 'bg-green-50 text-green-700',
+            };
+            const NODE_STATUS_LABELS: Record<string, string> = {
+              DRAFT: 'Borrador', IN_PROGRESS: 'En progreso',
+              PENDING_REVIEW: 'Pendiente revisión', RETURNED: 'Devuelto', APPROVED: 'Aprobado',
+            };
+            return (
+              <div className="card overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+                  <h2 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
+                    <BookOpen className="w-4 h-4" />
+                    Documento de tesis
+                    {pending.length > 0 && (
+                      <span className="bg-amber-500 text-white text-xs rounded-full px-1.5">{pending.length} pendiente{pending.length !== 1 ? 's' : ''}</span>
+                    )}
+                  </h2>
+                  <span className="text-xs text-gray-400">{allNodes.length} secciones</span>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {allNodes.map((node) => (
+                    <Link
+                      key={node.id}
+                      href={`/dashboard/advisor/review/${node.id}`}
+                      className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50 transition-colors group"
+                    >
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${NODE_STATUS_COLORS[node.status] ?? 'bg-gray-100 text-gray-500'}`}>
+                        {NODE_STATUS_LABELS[node.status] ?? node.status}
+                      </span>
+                      <span className="text-sm text-gray-800 flex-1 truncate">{node.name}</span>
+                      {node.status === 'PENDING_REVIEW' && (
+                        <Eye className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                      )}
+                      <ChevronRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-gray-500 flex-shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Chat con el estudiante */}
+          <ChatPanel
+            thesisWorkId={id}
+            title={`Chat con ${work.student?.user?.firstName ?? 'el estudiante'} ${work.student?.user?.lastName ?? ''}`}
+          />
+
           <WorkTimeline workId={work.id} />
         </div>
 

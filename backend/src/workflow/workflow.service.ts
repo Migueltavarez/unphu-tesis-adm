@@ -153,6 +153,16 @@ export class WorkflowService {
     if (to === ThesisStatus.PRESENTATION_DONE) {
       await tx.presentation.updateMany({ where: { thesisWorkId, completed: false }, data: { completed: true, completedAt: now } });
     }
+    // Decidir sobre el anteproyecto es revisar el documento entregado: una sola decisión, un solo resultado.
+    if (from === ThesisStatus.DRAFT_UNDER_REVIEW && to !== ThesisStatus.REJECTED) {
+      const draft = await tx.document.findFirst({ where: { thesisWorkId, type: 'DRAFT', archivedAt: null }, orderBy: { version: 'desc' } });
+      if (draft?.reviewStatus === 'PENDING') {
+        await tx.document.update({
+          where: { id: draft.id },
+          data: { reviewStatus: to === ThesisStatus.DRAFT_APPROVED ? 'APPROVED' : 'CHANGES_REQUESTED', reviewNote: notes, reviewedById: actorId, reviewedAt: now },
+        });
+      }
+    }
     await tx.statusHistory.create({ data: { thesisWorkId, fromStatus: from, toStatus: to, changedById: actorId, notes } });
     await tx.auditLog.create({
       data: {

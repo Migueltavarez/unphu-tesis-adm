@@ -1,5 +1,6 @@
-import { IsString, IsOptional, IsBoolean, IsNumber, IsObject, IsEnum } from 'class-validator';
-import { NodeStatus } from '@prisma/client';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 
 export class CreateDocumentNodeDto {
   @IsString()
@@ -61,8 +62,15 @@ export class MoveNodeDto {
   order: number;
 }
 
+class ReorderNodeItemDto {
+  @IsUUID() id: string;
+  @IsInt() order: number;
+}
+
 export class ReorderNodesDto {
-  items: { id: string; order: number }[];
+  @ApiProperty({ type: [ReorderNodeItemDto] })
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ReorderNodeItemDto)
+  items: ReorderNodeItemDto[];
 }
 
 export class AddCommentDto {

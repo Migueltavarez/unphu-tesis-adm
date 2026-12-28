@@ -80,7 +80,7 @@ export default function CoordinatorAnalyticsPage() {
   const active = metrics?.funnel?.[1]?.count ?? 0;
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Analíticas del programa</h1>
@@ -118,20 +118,20 @@ export default function CoordinatorAnalyticsPage() {
       </div>
 
       {/* Funnel */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Embudo de progreso</h2>
-        <div className="flex items-end gap-2">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
+        <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Trabajos por etapa</h2>
+        <div className="flex items-end gap-2 overflow-x-auto">
           {(metrics?.funnel ?? []).map((stage: any, i: number) => {
             const max = metrics?.funnel?.[0]?.count || 1;
             const pct = Math.round((stage.count / max) * 100);
             const colors = ['bg-slate-400', 'bg-blue-400', 'bg-blue-500', 'bg-violet-500', 'bg-emerald-500', 'bg-emerald-700'];
             return (
-              <div key={stage.stage} className="flex-1 flex flex-col items-center gap-2">
+              <div key={stage.stage} className="flex-1 min-w-[4.5rem] flex flex-col items-center gap-2">
                 <span className="text-lg font-bold text-gray-900 dark:text-white">{stage.count}</span>
-                <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-t-sm" style={{ height: 120 }}>
+                <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-t-sm flex items-end" style={{ height: 120 }}>
                   <div
                     className={`w-full ${colors[i]} rounded-t-sm transition-all`}
-                    style={{ height: `${pct}%`, marginTop: `${100 - pct}%` }}
+                    style={{ height: `${pct}%` }}
                   />
                 </div>
                 <span className="text-xs text-gray-500 dark:text-gray-400 text-center leading-tight">{stage.stage}</span>
@@ -141,9 +141,9 @@ export default function CoordinatorAnalyticsPage() {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* By career */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Trabajos por carrera</h2>
           {careerData.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8">Sin datos</p>
@@ -163,7 +163,7 @@ export default function CoordinatorAnalyticsPage() {
         </div>
 
         {/* Section status pie */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-1">Estado de secciones</h2>
           <p className="text-xs text-gray-400 mb-4">
             {metrics?.sections?.approved ?? 0} de {metrics?.sections?.total ?? 0} secciones aprobadas
@@ -187,7 +187,7 @@ export default function CoordinatorAnalyticsPage() {
       </div>
 
       {/* By status breakdown */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
         <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Distribución por estado</h2>
         <div className="space-y-2">
           {statusData.filter((s: any) => s.value > 0).map((s: any) => {

@@ -206,6 +206,7 @@ describe('Seguimiento', () => {
 
   it('bandeja de documentos: el asesor ve los suyos, Caja solo comprobantes y nadie lo ya revisado', async () => {
     await setStatus(ThesisStatus.IN_DEVELOPMENT);
+    await prisma.payment.updateMany({ where: { thesisWorkId: workId }, data: { status: 'SUBMITTED' } });
     const receipt = (await upload('RECEIPT', 'ana')).body;
     const other = (await upload('OTHER', 'ana')).body;
     const ids = async (who: string) => (await call('get', 'documents/pending-review', who)).body.map((d: any) => d.id);
@@ -252,5 +253,24 @@ describe('Seguimiento', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.every((l: any) => l.entity.startsWith('User'))).toBe(true);
     expect((await call('get', 'audit?page=abc', 'admin')).status).toBe(400);
+  });
+});
+
+describe('Editor', () => {
+  it('reordena secciones, reenvía una devuelta sin cambios y protege lo ya revisado', async () => {
+    const doc = await prisma.thesisDocument.findFirstOrThrow({ where: { thesisWorkId: workId } });
+    const make = async (name: string) => (await call('post', `thesis-documents/${doc.id}/nodes`, 'ana', { name })).body.id;
+    const [a, b] = [await make('Anexo A'), await make('Anexo B')];
+    const items = [{ id: b, order: 900 }, { id: a, order: 910 }];
+    expect((await call('patch', `thesis-documents/${doc.id}/nodes/reorder`, 'ana', { items })).status).toBe(200);
+    expect((await prisma.documentNode.findUniqueOrThrow({ where: { id: a } })).order).toBe(910);
+    expect((await call('patch', `thesis-documents/${doc.id}/nodes/reorder`, 'ana', { items: [{ id: 'x', order: 1 }] })).status).toBe(400);
+
+    await prisma.documentNode.update({ where: { id: a }, data: { status: 'IN_PROGRESS' } });
+    expect((await call('patch', `document-nodes/${a}/submit`, 'ana', {})).body.status).toBe('PENDING_REVIEW');
+    expect((await call('patch', `document-nodes/${a}/return`, 'advisor', { notes: 'Falta la fuente' })).body.status).toBe('RETURNED');
+    expect((await call('patch', `document-nodes/${a}/submit`, 'ana', {})).body.status).toBe('PENDING_REVIEW');
+    expect((await call('delete', `document-nodes/${a}`, 'ana')).status).toBe(400);
+    expect((await call('delete', `document-nodes/${b}`, 'ana')).status).toBe(200);
   });
 });

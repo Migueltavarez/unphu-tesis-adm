@@ -30,11 +30,11 @@ export function AgendaEvents({ events }: { events: AgendaEvent[] }) {
           <ul className="mt-1.5 space-y-2.5">
             {list.map((e) => (
               <li key={e.id} className="flex gap-3 text-sm">
-                <span className="w-16 flex-shrink-0 text-gray-600 tabular-nums">{e.allDay ? 'Fecha meta' : formatTime(e.at)}</span>
+                <span className="w-20 flex-shrink-0 whitespace-nowrap text-gray-600 tabular-nums">{e.allDay ? 'Fecha meta' : formatTime(e.at)}</span>
                 <span className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${DOT[e.kind]}`} aria-hidden />
                 <div className="min-w-0">
                   <p className={e.done ? 'text-gray-500' : 'font-medium text-gray-900'}>{e.title}{e.done && ' (realizada)'}</p>
-                  <Link href={workHref(user?.role, e.thesisWorkId)} className="text-gray-600 hover:text-unphu-700 hover:underline block truncate">
+                  <Link href={workHref(user?.role, e.thesisWorkId)} className="text-gray-600 hover:text-unphu-700 hover:underline block">
                     {user?.role === 'STUDENT' ? e.workTitle : `${e.student}: ${e.workTitle}`}
                   </Link>
                   {(e.location || e.link) && (

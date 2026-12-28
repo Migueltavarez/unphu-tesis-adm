@@ -136,7 +136,7 @@ export default function StudentPaymentPage() {
                   )}
                 </div>
                 <div>
-                  <p className={`text-sm font-medium ${isDone ? 'text-gray-500 line-through' : isCurrent ? 'text-unphu-800' : 'text-gray-400'}`}>
+                  <p className={`text-sm font-medium ${isDone ? 'text-gray-600' : isCurrent ? 'text-unphu-800' : 'text-gray-400'}`}>
                     {stage.label}
                   </p>
                   {isCurrent && (

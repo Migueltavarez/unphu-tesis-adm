@@ -5,6 +5,7 @@ const config: Config = {
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/lib/**/*.ts', // los colores de los estados están en lib/utils.ts
   ],
   // La plataforma solo tiene tema claro: con "media" las pantallas que tenían
   // clases dark: se veían a medias en equipos con el sistema en oscuro.

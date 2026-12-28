@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { IsString, IsInt, IsUUID, IsOptional, IsNumber, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
@@ -58,6 +58,13 @@ export class StudentsService {
   async updateMyProfile(userId: string, dto: UpdateStudentProfileDto) {
     const student = await this.prisma.student.findUnique({ where: { userId } });
     if (!student) throw new NotFoundException('Perfil de estudiante no encontrado');
+
+    // Registro validó la elegibilidad con estos datos: cambiarlos después la dejaría sin sustento.
+    const changed = (['matricula', 'careerId', 'creditsApproved', 'gpa'] as const)
+      .some((field) => dto[field] !== undefined && String(dto[field]) !== String(student[field]));
+    if (student.isEligible && changed) {
+      throw new ForbiddenException('Tus datos académicos ya fueron validados. Pide a Registro que los corrija');
+    }
 
     if (dto.matricula && dto.matricula !== student.matricula) {
       const dup = await this.prisma.student.findUnique({ where: { matricula: dto.matricula } });

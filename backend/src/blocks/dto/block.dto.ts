@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsEnum, IsObject, IsInt, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsUUID, ValidateNested, IsString, IsOptional, IsNumber, IsEnum, IsObject, IsInt, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BlockType } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -59,7 +59,13 @@ export class SaveVersionDto {
   message?: string;
 }
 
+class ReorderBlockItemDto {
+  @IsUUID() id: string;
+  @IsInt() order: number;
+}
+
 export class ReorderBlocksDto {
-  @ApiProperty({ type: [Object] })
-  items: { id: string; order: number }[];
+  @ApiProperty({ type: [ReorderBlockItemDto] })
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ReorderBlockItemDto)
+  items: ReorderBlockItemDto[];
 }

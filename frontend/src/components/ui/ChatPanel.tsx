@@ -34,7 +34,7 @@ export default function ChatPanel({ thesisWorkId, title = 'Chat con el asesor', 
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const { data: messages = [], isLoading } = useQuery({
@@ -54,7 +54,8 @@ export default function ChatPanel({ thesisWorkId, title = 'Chat con el asesor', 
 
   // Scroll al último mensaje
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Mueve solo la conversación: scrollIntoView arrastraba la página entera.
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
 
   const sendMutation = useMutation({
@@ -120,7 +121,7 @@ export default function ChatPanel({ thesisWorkId, title = 'Chat con el asesor', 
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1 scroll-smooth">
+      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-1">
         {isLoading ? (
           <div className="flex justify-center py-8">
             <div className="animate-spin w-6 h-6 border-2 border-unphu-600 border-t-transparent rounded-full" />
@@ -185,7 +186,6 @@ export default function ChatPanel({ thesisWorkId, title = 'Chat con el asesor', 
             );
           })
         )}
-        <div ref={bottomRef} />
       </div>
 
       {/* Input */}

@@ -65,7 +65,7 @@ export class BlocksService {
     return block;
   }
 
-  async update(id: string, dto: UpdateBlockDto, authorId: string) {
+  async update(id: string, dto: UpdateBlockDto, _authorId: string) {
     const block = await this.findOne(id);
     const node = await this.prisma.documentNode.findUnique({ where: { id: block.nodeId } });
 

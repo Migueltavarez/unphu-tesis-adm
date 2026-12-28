@@ -475,7 +475,7 @@ export default function NodeEditorPage() {
                           {STATUS_LABELS[h.toStatus] ?? h.toStatus}
                         </p>
                         <p className="text-gray-400">{formatDate(h.createdAt)}</p>
-                        {h.notes && <p className="text-gray-500 mt-0.5 italic">"{h.notes}"</p>}
+                        {h.notes && <p className="text-gray-500 mt-0.5 italic">«{h.notes}»</p>}
                       </div>
                     </div>
                   ))

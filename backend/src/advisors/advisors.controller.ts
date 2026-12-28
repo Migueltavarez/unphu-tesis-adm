@@ -26,7 +26,7 @@ export class AdvisorsController {
   }
 
   @Get()
-  @Roles(UserRole.ADMIN, UserRole.COORDINATOR)
+  @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
   @ApiOperation({ summary: 'Listar todos los asesores' })
   findAll() {
     return this.service.findAll();

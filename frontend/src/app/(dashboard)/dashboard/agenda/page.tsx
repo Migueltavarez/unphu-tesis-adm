@@ -25,7 +25,7 @@ export default function AgendaPage() {
         <h1 className="text-2xl font-bold text-gray-900">Agenda</h1>
         <p className="text-gray-500 text-sm mt-1">Reuniones, defensas y fechas meta de tus trabajos</p>
       </div>
-      <div className="grid md:grid-cols-[20rem_1fr] gap-6 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-[20rem_minmax(0,1fr)] gap-6 items-start">
         <div className="card p-4">
           <div className="flex items-center justify-between mb-3">
             <button onClick={() => move(-1)} aria-label="Mes anterior" className="p-1.5 rounded hover:bg-gray-100"><ChevronLeft className="w-4 h-4" /></button>

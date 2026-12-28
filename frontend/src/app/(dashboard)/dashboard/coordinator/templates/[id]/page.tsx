@@ -240,7 +240,7 @@ export default function TemplateEditorPage() {
 
         {nodes.length === 0 && (
           <div className="text-center py-10 text-gray-400 dark:text-gray-600 border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl">
-            Aún no hay secciones. Haz clic en "Añadir sección" para comenzar.
+            Aún no hay secciones. Haz clic en «Añadir sección» para comenzar.
           </div>
         )}
 

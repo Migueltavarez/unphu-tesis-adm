@@ -55,6 +55,7 @@ beforeAll(async () => {
   prisma = app.get(PrismaService);
 
   // Ensure caja user exists (may not be seeded if seed ran before CAJA role was added in Phase 13)
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const bcrypt = require('bcryptjs');
   const cajaExists = await prisma.user.findUnique({ where: { email: 'caja@unphu.edu.do' } });
   if (!cajaExists) {
@@ -703,6 +704,9 @@ describe('Thesis Works – Development to Publication', () => {
     expect(v2.body.version).toBe(2);
     expect((await POST(`thesis-works/${thesisWorkId}/submit-draft`, {}, studentToken)).status).toBe(201);
     expect((await status('DRAFT_APPROVED', directorToken)).status).toBe(200);
+    // La decisión sobre el anteproyecto queda también en cada versión del documento.
+    const versions = await prisma.document.findMany({ where: { thesisWorkId, type: 'DRAFT' }, orderBy: { version: 'asc' } });
+    expect(versions.map((d: any) => d.reviewStatus)).toEqual(['CHANGES_REQUESTED', 'APPROVED']);
   });
 
   it('T70c – PATCH assign-advisor coordinator assigns Dr. García', async () => {

@@ -31,17 +31,14 @@ let coordinatorToken: string;
 let advisorToken: string;
 let registroToken: string;
 let cobrosToken: string;
-let cajaToken: string;
 let juradoToken: string;
 let s2Token: string;   // second test student (for rejection tests)
 
 // IDs
 let s2UserId: string;
-let s2StudentId: string;
 let careerId: string;     // ISC
 let advisorId: string;    // Dr. García's advisor profile
 let anasWorkId: string;   // Ana Martínez seeded work
-let s2WorkId: string;     // second student thesis (for rejection)
 let templateId: string;   // created in templates tests
 let createdUserId: string; // admin-created user
 const SECOND_JUROR = `jurado2.e2e.${TS2}@unphu.edu.do`;
@@ -68,6 +65,7 @@ beforeAll(async () => {
   prisma = app.get(PrismaService);
 
   // Login all seeded staff
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const bcrypt = require('bcryptjs');
   const login = async (email: string, pw: string) => {
     const r = await request(app.getHttpServer())
@@ -100,7 +98,7 @@ beforeAll(async () => {
         emailVerified: true,
       },
     });
-    cajaToken = await login('caja@unphu.edu.do', 'Caja@UNPHU2024');
+    await login('caja@unphu.edu.do', 'Caja@UNPHU2024');
   }
 
   // Get ISC career
@@ -671,7 +669,7 @@ describe('Rejection Pathway', () => {
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('POSTULATION');
     rejectedWorkId = res.body.id;
-    s2WorkId = rejectedWorkId;
+    rejectedWorkId;
   });
 
   it('G05 – student submits proposal', async () => {

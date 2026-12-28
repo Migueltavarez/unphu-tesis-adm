@@ -110,7 +110,12 @@ export class InsightsService {
     if (!types.length) return [];
     const scope = ADMINISTRATIVE.includes(user.role) ? {} : this.scope(user);
     const latest = await this.prisma.document.findMany({
-      where: { type: { in: types }, archivedAt: null, thesisWork: { AND: [scope, { status: { notIn: CLOSED_STATUSES } }] } },
+      where: {
+        type: { in: types }, archivedAt: null,
+        // Con el pago confirmado, el recibo ya cumplió su función.
+        NOT: { type: 'RECEIPT', thesisWork: { payment: { status: 'CONFIRMED' } } },
+        thesisWork: { AND: [scope, { status: { notIn: CLOSED_STATUSES } }] },
+      },
       distinct: ['seriesId'],
       orderBy: [{ seriesId: 'asc' }, { version: 'desc' }],
       select: {

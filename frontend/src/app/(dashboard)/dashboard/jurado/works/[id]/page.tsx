@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { thesisApi, presentationsApi } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/utils';
@@ -87,7 +88,7 @@ export default function JuradoWorkDetailPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <a href="/dashboard/jurado/works" className="text-sm text-unphu-600 hover:underline">← Volver</a>
+        <Link href="/dashboard/jurado/works" className="text-sm text-unphu-600 hover:underline">Volver a la lista</Link>
         <h1 className="text-2xl font-bold text-gray-900 mt-2">{work.title}</h1>
         <p className="text-gray-500 text-sm">
           {work.student?.user?.firstName} {work.student?.user?.lastName} · {work.career?.name} · {work.type === 'TESIS' ? 'Tesis' : 'Monográfico'}

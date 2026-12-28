@@ -12,7 +12,6 @@ import {
   UpdateDocumentNodeDto,
   MoveNodeDto,
   AddCommentDto,
-  TransitionDto,
   SaveNodeVersionDto,
 } from './dto/document-node.dto';
 
@@ -32,6 +31,8 @@ const VALID_TRANSITIONS: Record<string, ValidTransition[]> = {
   ],
   RETURNED: [
     { to: NodeStatus.IN_PROGRESS, roles: [UserRole.STUDENT] },
+    // Las correcciones pueden estar en otra sección o en un comentario: se reenvía sin forzar un cambio aquí.
+    { to: NodeStatus.PENDING_REVIEW, roles: [UserRole.STUDENT] },
   ],
   APPROVED: [
     { to: NodeStatus.IN_PROGRESS, roles: [UserRole.COORDINATOR, UserRole.ADMIN] },
@@ -102,7 +103,7 @@ export class DocumentNodesService {
     return node;
   }
 
-  async create(documentId: string, dto: CreateDocumentNodeDto, userId: string) {
+  async create(documentId: string, dto: CreateDocumentNodeDto, _userId: string) {
     const doc = await this.prisma.thesisDocument.findUnique({ where: { id: documentId } });
     if (!doc) throw new NotFoundException('Documento no encontrado');
 
@@ -167,8 +168,16 @@ export class DocumentNodesService {
     });
   }
 
+  /** Eliminar borra también versiones y comentarios: no se permite con trabajo revisado o secciones obligatorias. */
   async remove(id: string) {
-    await this.assertExists(id);
+    const node = await this.assertExists(id);
+    const [children, reviewed] = await Promise.all([
+      this.prisma.documentNode.count({ where: { parentId: id } }),
+      this.prisma.nodeStatusHistory.count({ where: { nodeId: id, toStatus: { in: [NodeStatus.PENDING_REVIEW, NodeStatus.APPROVED, NodeStatus.RETURNED] } } }),
+    ]);
+    if (node.isRequired) throw new BadRequestException('Esta sección es obligatoria y no se puede eliminar');
+    if (children) throw new BadRequestException('Mueve o elimina primero sus subsecciones');
+    if (reviewed) throw new BadRequestException('Esta sección ya se envió a revisión. Su historial debe conservarse');
     return this.prisma.documentNode.delete({ where: { id } });
   }
 

@@ -187,6 +187,14 @@ export default function StudentThesisPage() {
         </div>
       </div>
 
+      <div className="card p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold text-gray-900 text-sm">Progreso</h3>
+          <span className="text-xs text-gray-400">Fase {guidance.phase + 1} de 6 · {STUDENT_PHASES[guidance.phase]}</span>
+        </div>
+        <PhaseStepper current={guidance.phase} rejected={activeWork.status === 'REJECTED'} />
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main info */}
         <div className="lg:col-span-2 space-y-6">
@@ -318,14 +326,6 @@ export default function StudentThesisPage() {
 
         {/* Timeline */}
         <div className="space-y-6">
-          <div className="card p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900 text-sm">Progreso</h3>
-              <span className="text-xs text-gray-400">Fase {guidance.phase + 1} de 6 · {STUDENT_PHASES[guidance.phase]}</span>
-            </div>
-            <PhaseStepper current={guidance.phase} rejected={activeWork.status === 'REJECTED'} />
-          </div>
-
           <MilestonesCard workId={activeWork.id} />
 
           <ExtensionsCard workId={activeWork.id} />

@@ -78,7 +78,7 @@ export default function AdminUsersPage() {
             <div className="animate-spin w-8 h-8 border-2 border-unphu-600 border-t-transparent rounded-full" />
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Usuario</th>
@@ -116,7 +116,7 @@ export default function AdminUsersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 

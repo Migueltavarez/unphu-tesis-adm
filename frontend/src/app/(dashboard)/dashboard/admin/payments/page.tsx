@@ -49,7 +49,7 @@ export default function AdminPaymentsPage() {
         </button>
       </div>
 
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit">
+      <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-lg w-fit">
         {FILTERS.map((f) => (
           <button
             key={f.value}
@@ -75,11 +75,11 @@ export default function AdminPaymentsPage() {
       ) : (
         <div className="space-y-3">
           {payments.map((p: any) => (
-            <div key={p.id} className="card p-5 flex items-center gap-4">
+            <div key={p.id} className="card p-5 flex flex-wrap items-center gap-4">
               <div className="w-9 h-9 rounded-lg bg-yellow-50 flex items-center justify-center flex-shrink-0">
                 <CreditCard className="w-4 h-4 text-yellow-600" />
               </div>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-[10rem]">
                 <p className="font-semibold text-gray-900 text-sm">
                   {p.thesisWork?.student?.user?.firstName} {p.thesisWork?.student?.user?.lastName}
                 </p>

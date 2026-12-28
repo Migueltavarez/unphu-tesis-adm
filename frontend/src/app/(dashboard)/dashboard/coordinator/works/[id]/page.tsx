@@ -246,7 +246,7 @@ export default function CoordinatorWorkDetailPage() {
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm text-gray-900 dark:text-white">{grade.evaluatorName}</p>
                         {grade.observations && (
-                          <p className="text-xs text-gray-500 mt-0.5 italic">"{grade.observations}"</p>
+                          <p className="text-xs text-gray-500 mt-0.5 italic">«{grade.observations}»</p>
                         )}
                         <div className="flex gap-3 mt-1 text-xs text-gray-400">
                           {grade.writtenGrade != null && <span>Escrito: <strong>{grade.writtenGrade}</strong></span>}

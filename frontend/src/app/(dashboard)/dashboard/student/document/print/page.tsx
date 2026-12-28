@@ -103,6 +103,7 @@ export default function PrintPage() {
         .print-doc { margin-top: 52px; }
 
         @media print {
+          .empty-notice { display: none; }
           .print-bar { display: none !important; }
           .print-doc { margin-top: 0; padding: 0; max-width: none; }
           .section-page { padding-top: 0; }
