@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { thesisApi, presentationsApi } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
 import { GraduationCap, Star, CheckCircle } from 'lucide-react';
 
@@ -159,7 +160,7 @@ export default function JuradoWorkDetailPage() {
         )}
       </div>
 
-      {['PRESENTATION_SCHEDULED', 'PRESENTATION_DONE'].includes(work.status) && (
+      {['PRESENTATION_SCHEDULED', 'PRESENTATION_DONE', 'GRADED'].includes(work.status) && (
         <div className="card p-5">
           <h2 className="font-semibold text-gray-900 mb-1">Registrar calificación</h2>
 
@@ -212,12 +213,12 @@ export default function JuradoWorkDetailPage() {
                 placeholder="Comentarios sobre el trabajo..." rows={3} className="input resize-none" />
             </div>
             <button type="submit"
-              disabled={gradeMutation.isPending || !gradeForm.finalGrade}
+              disabled={gradeMutation.isPending || alreadyGraded || !gradeForm.finalGrade}
               className="px-6 py-2 bg-unphu-700 hover:bg-unphu-800 disabled:opacity-50 text-white text-sm font-medium rounded-lg">
               {gradeMutation.isPending ? 'Guardando...' : 'Registrar calificación'}
             </button>
             {gradeMutation.isError && (
-              <p className="text-sm text-red-600">Error al guardar. Intenta de nuevo.</p>
+              <p className="text-sm text-red-600">{apiErrorMessage(gradeMutation.error, 'Error al guardar. Intenta de nuevo.')}</p>
             )}
           </form>
         </div>

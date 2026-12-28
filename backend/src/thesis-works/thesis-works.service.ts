@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { JUROR_ROLES, ThesisAccessService } from '../common/access/thesis-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateThesisWorkDto,
@@ -55,7 +56,7 @@ const THESIS_INCLUDE = {
   career: true,
   payment: true,
   draft: true,
-  presentation: true,
+  presentation: { include: { jurors: { select: { userId: true } } } },
   grades: true,
   _count: { select: { advances: true, documents: true } },
 };
@@ -68,6 +69,7 @@ export class ThesisWorksService {
     private readonly risk: RiskService,
     private readonly milestones: MilestonesService,
     private readonly audit: AuditService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   /** Trabajos activos del asesor (para respetar su carga máxima). */
@@ -159,6 +161,8 @@ export class ThesisWorksService {
     } else if (userRole === UserRole.ADVISOR) {
       const advisor = await this.prisma.advisor.findFirst({ where: { userId } });
       if (advisor) where.advisorId = advisor.id;
+    } else if (JUROR_ROLES.includes(userRole)) {
+      where.presentation = { jurors: { some: { userId } } };
     }
 
     const [data, total] = await Promise.all([
@@ -201,6 +205,7 @@ export class ThesisWorksService {
 
     if (!thesisWork) throw new NotFoundException('Trabajo de grado no encontrado');
     this.checkAccess(thesisWork, userId, userRole);
+    await this.access.assertIfJuror(id, userId, userRole);
     return this.risk.attachOne(thesisWork);
   }
 
@@ -351,6 +356,7 @@ export class ThesisWorksService {
   async advisorHistory(id: string, userId: string, role: UserRole) {
     const work = await this.findOneRaw(id);
     this.checkAccess(work, userId, role);
+    await this.access.assertIfJuror(id, userId, role);
     const person = { select: { user: { select: { firstName: true, lastName: true } } } };
     return this.prisma.advisorChange.findMany({
       where: { thesisWorkId: id },

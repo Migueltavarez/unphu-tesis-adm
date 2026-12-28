@@ -37,7 +37,7 @@ export class PresentationsController {
   }
 
   @Post('grades')
-  @Roles(UserRole.COORDINATOR, UserRole.ADMIN, UserRole.EVALUATOR, UserRole.JURADO)
+  @Roles(UserRole.EVALUATOR, UserRole.JURADO)
   @ApiOperation({ summary: 'Registrar calificación de jurado' })
   recordGrade(
     @Param('thesisWorkId') id: string,

@@ -44,6 +44,7 @@ let anasWorkId: string;   // Ana Martínez seeded work
 let s2WorkId: string;     // second student thesis (for rejection)
 let templateId: string;   // created in templates tests
 let createdUserId: string; // admin-created user
+const SECOND_JUROR = `jurado2.e2e.${TS2}@unphu.edu.do`;
 let presWorkId_global: string; // presentation work – for afterAll cleanup
 
 // ─── Bootstrap ────────────────────────────────────────────────────────────────
@@ -176,6 +177,7 @@ afterAll(async () => {
       await prisma.grade.deleteMany({ where: { thesisWorkId: presWorkId_global } }).catch(() => {});
       await prisma.presentation.deleteMany({ where: { thesisWorkId: presWorkId_global } }).catch(() => {});
     }
+    await prisma.user.deleteMany({ where: { email: SECOND_JUROR } });
   } catch (e) {
     console.error('Extended cleanup error:', e.message);
   }
@@ -469,8 +471,14 @@ describe('Repository Module', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 describe('Presentations Module', () => {
   let presWorkId: string;
+  let juryUserIds: string[];
 
   beforeAll(async () => {
+    const first = await prisma.user.findUniqueOrThrow({ where: { email: 'jurado1@unphu.edu.do' } });
+    const second = await prisma.user.create({
+      data: { email: SECOND_JUROR, password: 'x', role: 'JURADO', firstName: 'Segundo', lastName: 'Jurado' },
+    });
+    juryUserIds = [first.id, second.id];
     // Find any work (including those with a stale presentation from a previous test run)
     const work = await prisma.thesisWork.findFirst({
       where: { status: { notIn: ['PUBLISHED', 'REJECTED'] } },
@@ -495,7 +503,7 @@ describe('Presentations Module', () => {
     if (!presWorkId) { expect(true).toBe(true); return; }
     const res = await POST(`thesis-works/${presWorkId}/presentation/schedule`, {
       scheduledAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      juryMembers: ['Dr. Roberto Martínez', 'Dr. Ana García'],
+      juryUserIds,
       location: 'Auditorio UNPHU - Sala 3',
     }, s2Token);
     expect(res.status).toBe(403);
@@ -505,19 +513,19 @@ describe('Presentations Module', () => {
     if (!presWorkId) { expect(true).toBe(true); return; }
     const res = await POST(`thesis-works/${presWorkId}/presentation/schedule`, {
       scheduledAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      juryMembers: ['Dr. Roberto Martínez', 'Dr. Ana García', 'Dr. José Pérez'],
+      juryUserIds,
       location: 'Auditorio UNPHU - Sala 3',
       notes: 'Presentación final del trabajo de grado E2E',
     }, coordinatorToken);
     expect([200, 201]).toContain(res.status);
-    expect(res.body.juryMembers).toHaveLength(3);
+    expect(res.body.juryMembers).toHaveLength(2);
   });
 
   it('E04 – POST /thesis-works/:id/presentation/schedule duplicate → 400', async () => {
     if (!presWorkId) { expect(true).toBe(true); return; }
     const res = await POST(`thesis-works/${presWorkId}/presentation/schedule`, {
       scheduledAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-      juryMembers: ['Dr. X'],
+      juryUserIds,
     }, coordinatorToken);
     expect(res.status).toBe(400);
   });
@@ -527,7 +535,7 @@ describe('Presentations Module', () => {
     const newDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
     const res = await PATCH(`thesis-works/${presWorkId}/presentation/reschedule`, {
       scheduledAt: newDate,
-      juryMembers: ['Dr. Roberto Martínez', 'Dr. Ana García', 'Dr. Carlos López'],
+      juryUserIds,
       location: 'Sala de Videoconferencias UNPHU',
     }, coordinatorToken);
     expect([200, 201]).toContain(res.status);

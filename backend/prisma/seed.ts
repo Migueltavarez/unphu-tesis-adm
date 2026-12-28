@@ -263,6 +263,7 @@ async function main() {
         location: 'Aula Magna — Edificio de Ingeniería, UNPHU',
         notes: 'Duración: 30 minutos de exposición + 15 minutos de preguntas.',
         juryMembers: ['Roberto Martínez'],
+        jurors: { create: { userId: jurado.id } },
       },
     });
 

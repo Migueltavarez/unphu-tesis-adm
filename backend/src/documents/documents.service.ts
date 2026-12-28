@@ -4,6 +4,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } fro
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from '../prisma/prisma.service';
+import { ThesisAccessService } from '../common/access/thesis-access.service';
 import { DocumentType, UserRole } from '@prisma/client';
 
 // Tipos de archivo aceptados (documentos académicos e imágenes de respaldo).
@@ -35,6 +36,7 @@ export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly access: ThesisAccessService,
   ) {
     this.bucket = this.configService.get('R2_BUCKET_NAME', 'unphu-tesis-docs');
     this.publicUrl = this.configService.get('R2_PUBLIC_URL', '');
@@ -63,6 +65,7 @@ export class DocumentsService {
     if (!isParticipant && !staff.includes(role)) {
       throw new ForbiddenException('No tienes acceso a los documentos de este trabajo');
     }
+    await this.access.assertIfJuror(thesisWorkId, userId, role);
   }
 
   async upload(

@@ -3,8 +3,8 @@ import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**
- * - record: ver el expediente (pago, presentación, notas). Todo el staff que interviene.
- * - read:   leer el contenido de la tesis. Dueño, asesor asignado y staff académico.
+ * - record: ver el expediente (pago, presentación, notas). Todo el staff que interviene y el jurado asignado.
+ * - read:   leer el contenido de la tesis. Dueño, asesor asignado, jurado asignado y staff académico.
  * - review: comentar y cambiar el estado de secciones. Dueño, asesor asignado y Coordinación.
  * - write:  modificar el contenido. Dueño y Coordinación.
  * - advise: acciones del asesor (reuniones). Asesor asignado y Coordinación.
@@ -17,22 +17,30 @@ export interface AccessUser {
 }
 
 const MANAGERS: UserRole[] = [UserRole.ADMIN, UserRole.COORDINATOR];
-const ACADEMIC: UserRole[] = [...MANAGERS, UserRole.DIRECTOR, UserRole.JURADO, UserRole.EVALUATOR];
+const ACADEMIC: UserRole[] = [...MANAGERS, UserRole.DIRECTOR];
 
-const RULES: Record<AccessMode, { owner: boolean; advisor: boolean; staff: UserRole[] }> = {
-  record: { owner: true, advisor: true, staff: [...ACADEMIC, UserRole.REGISTRO, UserRole.COBROS, UserRole.CAJA] },
-  read: { owner: true, advisor: true, staff: ACADEMIC },
-  review: { owner: true, advisor: true, staff: MANAGERS },
-  write: { owner: true, advisor: false, staff: MANAGERS },
-  advise: { owner: false, advisor: true, staff: MANAGERS },
+/** Cuentas de jurado: solo ven los trabajos cuya presentación les asignaron. */
+export const JUROR_ROLES: UserRole[] = [UserRole.JURADO, UserRole.EVALUATOR];
+
+const RULES: Record<AccessMode, { owner: boolean; advisor: boolean; juror: boolean; staff: UserRole[] }> = {
+  record: { owner: true, advisor: true, juror: true, staff: [...ACADEMIC, UserRole.REGISTRO, UserRole.COBROS, UserRole.CAJA] },
+  read: { owner: true, advisor: true, juror: true, staff: ACADEMIC },
+  review: { owner: true, advisor: true, juror: false, staff: MANAGERS },
+  write: { owner: true, advisor: false, juror: false, staff: MANAGERS },
+  advise: { owner: false, advisor: true, juror: false, staff: MANAGERS },
 };
 
 const PARTICIPANTS = {
   student: { select: { userId: true } },
   advisor: { select: { userId: true } },
+  presentation: { select: { jurors: { select: { userId: true } } } },
 } as const;
 
-type Participants = { student: { userId: string } | null; advisor: { userId: string } | null };
+type Participants = {
+  student: { userId: string } | null;
+  advisor: { userId: string } | null;
+  presentation: { jurors: { userId: string }[] } | null;
+};
 
 /** Control de acceso por trabajo de grado para todo lo que cuelga de él. */
 @Injectable()
@@ -44,6 +52,9 @@ export class ThesisAccessService {
     if (rule.staff.includes(user.role)) return true;
     if (rule.owner && user.role === UserRole.STUDENT) return work.student?.userId === user.id;
     if (rule.advisor && user.role === UserRole.ADVISOR) return work.advisor?.userId === user.id;
+    if (rule.juror && JUROR_ROLES.includes(user.role)) {
+      return !!work.presentation?.jurors.some((j) => j.userId === user.id);
+    }
     return false;
   }
 
@@ -57,6 +68,11 @@ export class ThesisAccessService {
     const work = await this.prisma.thesisWork.findUnique({ where: { id: thesisWorkId }, select: PARTICIPANTS });
     if (!work) throw new NotFoundException('Trabajo de grado no encontrado');
     this.assert(work, user, mode);
+  }
+
+  /** Para servicios con reglas propias: si es jurado, exige que esté asignado. */
+  async assertIfJuror(thesisWorkId: string, userId: string, role: UserRole) {
+    if (JUROR_ROLES.includes(role)) await this.assertThesis(thesisWorkId, { id: userId, role }, 'read');
   }
 
   async assertDocument(documentId: string, user: AccessUser, mode: AccessMode) {

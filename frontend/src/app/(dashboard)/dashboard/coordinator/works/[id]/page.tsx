@@ -4,13 +4,14 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { thesisApi, advisorsApi, presentationsApi, usersApi } from '@/lib/api';
-import { formatDate, STATUS_LABELS } from '@/lib/utils';
+import { apiErrorMessage, formatDate, STATUS_LABELS } from '@/lib/utils';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ProcessTimeline from '@/components/ui/ProcessTimeline';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
 import ExtensionsCard from '@/components/ui/ExtensionsCard';
 import AdvisorChangePanel from '@/components/ui/AdvisorChangePanel';
+import JuryPicker from '@/components/ui/JuryPicker';
 import ChatPanel from '@/components/ui/ChatPanel';
 import { ArrowLeft, User, FileText, CheckCircle, XCircle, Clock, CalendarDays, Star, BookOpen, X } from 'lucide-react';
 
@@ -90,12 +91,12 @@ export default function CoordinatorWorkDetailPage() {
     scheduledAt: '',
     location: '',
     virtualLink: '',
-    juryMembers: '',
+    juryUserIds: [] as string[],
   });
 
   const { data: juradoUsers } = useQuery({
     queryKey: ['jurado-users'],
-    queryFn: () => usersApi.list({ role: 'JURADO' }),
+    queryFn: async () => (await Promise.all([usersApi.list({ role: 'JURADO' }), usersApi.list({ role: 'EVALUATOR' })])).flat(),
   });
 
   const rescheduleMutation = useMutation({
@@ -103,7 +104,7 @@ export default function CoordinatorWorkDetailPage() {
       scheduledAt: rescheduleForm.scheduledAt,
       location: rescheduleForm.location || undefined,
       virtualLink: rescheduleForm.virtualLink || undefined,
-      juryMembers: rescheduleForm.juryMembers.split(',').map((s) => s.trim()).filter(Boolean),
+      juryUserIds: rescheduleForm.juryUserIds,
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['work', id] });
@@ -115,7 +116,7 @@ export default function CoordinatorWorkDetailPage() {
     scheduledAt: '',
     location: '',
     virtualLink: '',
-    juryMembers: '',
+    juryUserIds: [] as string[],
   });
 
   const publishMutation = useMutation({
@@ -140,11 +141,11 @@ export default function CoordinatorWorkDetailPage() {
       scheduledAt: presentationForm.scheduledAt,
       location: presentationForm.location || undefined,
       virtualLink: presentationForm.virtualLink || undefined,
-      juryMembers: presentationForm.juryMembers.split(',').map((s) => s.trim()).filter(Boolean),
+      juryUserIds: presentationForm.juryUserIds,
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['work', id] });
-      setPresentationForm({ scheduledAt: '', location: '', virtualLink: '', juryMembers: '' });
+      setPresentationForm({ scheduledAt: '', location: '', virtualLink: '', juryUserIds: [] });
     },
   });
 
@@ -334,46 +335,21 @@ export default function CoordinatorWorkDetailPage() {
                 </div>
                 <div>
                   <label className="label">Miembros del jurado</label>
-                  {juradoUsers?.length > 0 ? (
-                    <div className="space-y-2">
-                      {juradoUsers.map((u: any) => {
-                        const name = `${u.firstName} ${u.lastName}`;
-                        const selected = presentationForm.juryMembers.split(',').map((s: string) => s.trim()).filter(Boolean).includes(name);
-                        return (
-                          <label key={u.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              onChange={() => {
-                                const current = presentationForm.juryMembers.split(',').map((s: string) => s.trim()).filter(Boolean);
-                                const updated = selected ? current.filter((n: string) => n !== name) : [...current, name];
-                                setPresentationForm((p) => ({ ...p, juryMembers: updated.join(', ') }));
-                              }}
-                              className="rounded border-gray-300"
-                            />
-                            {name}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <input
-                      value={presentationForm.juryMembers}
-                      onChange={(e) => setPresentationForm((p) => ({ ...p, juryMembers: e.target.value }))}
-                      className="input"
-                      placeholder="Dr. García, Ing. Pérez (separados por comas)"
-                    />
-                  )}
+                  <JuryPicker
+                    users={juradoUsers ?? []}
+                    selected={presentationForm.juryUserIds}
+                    onChange={(juryUserIds) => setPresentationForm((f) => ({ ...f, juryUserIds }))}
+                  />
                 </div>
                 <button
                   onClick={() => scheduleMutation.mutate()}
-                  disabled={!presentationForm.scheduledAt || scheduleMutation.isPending}
+                  disabled={!presentationForm.scheduledAt || !presentationForm.juryUserIds.length || scheduleMutation.isPending}
                   className="btn-primary"
                 >
                   {scheduleMutation.isPending ? 'Programando...' : 'Programar presentación'}
                 </button>
                 {scheduleMutation.isError && (
-                  <p className="text-sm text-red-600">Error al programar. Intenta de nuevo.</p>
+                  <p className="text-sm text-red-600">{apiErrorMessage(scheduleMutation.error, 'Error al programar. Intenta de nuevo.')}</p>
                 )}
               </div>
             </div>
@@ -396,7 +372,7 @@ export default function CoordinatorWorkDetailPage() {
                         scheduledAt: localIso,
                         location: p.location ?? '',
                         virtualLink: p.virtualLink ?? '',
-                        juryMembers: (p.juryMembers ?? []).join(', '),
+                        juryUserIds: (p.jurors ?? []).map((j: any) => j.userId),
                       });
                       setShowRescheduleModal(true);
                     }}
@@ -630,39 +606,14 @@ export default function CoordinatorWorkDetailPage() {
               </div>
               <div>
                 <label className="label">Miembros del jurado</label>
-                {juradoUsers?.length > 0 ? (
-                  <div className="space-y-2">
-                    {juradoUsers.map((u: any) => {
-                      const name = `${u.firstName} ${u.lastName}`;
-                      const selected = rescheduleForm.juryMembers.split(',').map((s: string) => s.trim()).filter(Boolean).includes(name);
-                      return (
-                        <label key={u.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            onChange={() => {
-                              const current = rescheduleForm.juryMembers.split(',').map((s: string) => s.trim()).filter(Boolean);
-                              const updated = selected ? current.filter((n: string) => n !== name) : [...current, name];
-                              setRescheduleForm((f) => ({ ...f, juryMembers: updated.join(', ') }));
-                            }}
-                            className="rounded border-gray-300"
-                          />
-                          {name}
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <input
-                    value={rescheduleForm.juryMembers}
-                    onChange={(e) => setRescheduleForm((f) => ({ ...f, juryMembers: e.target.value }))}
-                    className="input"
-                    placeholder="Dr. García, Ing. Pérez (separados por comas)"
-                  />
-                )}
+                <JuryPicker
+                  users={juradoUsers ?? []}
+                  selected={rescheduleForm.juryUserIds}
+                  onChange={(juryUserIds) => setRescheduleForm((f) => ({ ...f, juryUserIds }))}
+                />
               </div>
               {rescheduleMutation.isError && (
-                <p className="text-sm text-red-600">Error al reagendar. Intenta de nuevo.</p>
+                <p className="text-sm text-red-600">{apiErrorMessage(rescheduleMutation.error, 'Error al reagendar. Intenta de nuevo.')}</p>
               )}
             </div>
             <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200">
@@ -671,7 +622,7 @@ export default function CoordinatorWorkDetailPage() {
               </button>
               <button
                 onClick={() => rescheduleMutation.mutate()}
-                disabled={!rescheduleForm.scheduledAt || rescheduleMutation.isPending}
+                disabled={!rescheduleForm.scheduledAt || !rescheduleForm.juryUserIds.length || rescheduleMutation.isPending}
                 className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-2"
               >
                 {rescheduleMutation.isPending ? (
