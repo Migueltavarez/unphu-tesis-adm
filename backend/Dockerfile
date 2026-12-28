@@ -1,12 +1,17 @@
 FROM node:20-alpine AS builder
+# Prisma necesita OpenSSL para elegir su motor en Alpine
+RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
 RUN npx prisma generate
 RUN npm run build
+# El seed se compila porque ts-node no existe en la imagen final
+RUN npx tsc prisma/seed.ts --outDir dist-seed --esModuleInterop --skipLibCheck --target ES2021 --module commonjs
 
 FROM node:20-alpine AS runner
+RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -14,6 +19,7 @@ COPY package*.json ./
 RUN npm ci --only=production && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/dist-seed ./dist-seed
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/prisma ./prisma
 
