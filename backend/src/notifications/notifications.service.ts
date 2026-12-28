@@ -3,6 +3,7 @@ import { OnEvent, EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { noticesFor } from './status-notices';
+import { MeetingChange } from '../meetings/meetings.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const CONTACT = { id: true, firstName: true, lastName: true, email: true } as const;
@@ -429,32 +430,23 @@ export class NotificationsService {
     }
   }
 
-  @OnEvent('meeting.scheduled')
-  async onMeetingScheduled({ meeting, thesisWork }: any) {
-    const studentUser = thesisWork.student?.user;
-    if (!studentUser) return;
-    const date = formatDateTime(meeting.scheduledAt);
-    await this.sendInApp(
-      thesisWork.student.userId,
-      'Reunión programada',
-      `Tu asesor programó una reunión para el ${date}${meeting.location ? ` en ${meeting.location}` : ''}.`,
-      'MEETING_SCHEDULED',
-      { thesisWorkId: thesisWork.id, meetingId: meeting.id },
-    );
-    await this.sendEmail(
-      studentUser.email,
-      '📅 Reunión de Asesoría Programada – UNPHU',
-      this.emailTemplate(
-        'Reunión de Asesoría Programada',
-        `Hola ${esc(studentUser.firstName)},<br><br>
-        Tu asesor <strong>${esc(thesisWork.advisor?.user?.firstName)} ${esc(thesisWork.advisor?.user?.lastName)}</strong>
-        ha programado una reunión contigo:<br><br>
-        <strong>Fecha:</strong> ${date}<br>
-        ${meeting.location ? `<strong>Lugar:</strong> ${esc(meeting.location)}<br>` : ''}
-        ${meeting.virtualLink ? `<strong>Enlace:</strong> <a href="${esc(meeting.virtualLink)}">${esc(meeting.virtualLink)}</a><br>` : ''}
-        ${meeting.agenda ? `<br><strong>Agenda:</strong><br>${esc(meeting.agenda)}` : ''}`,
-      ),
-    );
+  /** Avisa a estudiante y asesor de un cambio en una reunión, menos a quien lo hizo. */
+  @OnEvent('meeting.changed')
+  async onMeetingChanged({ meeting, thesisWork, actor, change }: MeetingChange) {
+    const when = formatDateTime(meeting.scheduledAt);
+    const place = meeting.location ? ` en ${meeting.location}` : '';
+    const why = meeting.reply ? ` ${meeting.reply}` : '';
+    const notice = {
+      requested: ['Solicitud de reunión', `${actor.firstName} ${actor.lastName} pide una reunión para el ${when}.${meeting.agenda ? ` Tema: ${meeting.agenda}` : ''}`],
+      confirmed: ['Reunión confirmada', `Tienes una reunión de "${thesisWork.title}" el ${when}${place}.`],
+      declined: ['Reunión no aceptada', `No se aceptó la reunión del ${when}.${why}`],
+      cancelled: ['Reunión cancelada', `Se canceló la reunión de "${thesisWork.title}" del ${when}.${why}`],
+    }[change];
+    const [title, message] = notice;
+    for (const user of [thesisWork.student?.user, thesisWork.advisor?.user]) {
+      if (!user || user.id === actor.id) continue;
+      await this.deliver(user, { type: 'MEETING_SCHEDULED', title, message, email: true }, { thesisWorkId: thesisWork.id, meetingId: meeting.id });
+    }
   }
 
   private emailTemplate(title: string, content: string): string {

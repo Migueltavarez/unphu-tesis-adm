@@ -12,8 +12,8 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Motor de estados | Completo | Reglas del reglamento (decisión D1) |
 | Documentos y versiones | Completo | Probar con R2 real |
 | Panel del estudiante | Completo | |
-| Panel del asesor | Completo | Disponibilidad y horarios |
-| Coordinación y Dirección | Completo | Reuniones creadas por Dirección |
+| Panel del asesor | Completo | |
+| Coordinación y Dirección | Completo | |
 | Registro, Cobros y Caja | Completo | Otros pagos (decisión D3) |
 | Jurado y evaluador | Completo | Ponderación del reglamento (decisión D1) |
 | Administración | Completo | Parámetros del proceso editables |
@@ -49,6 +49,8 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 - Listas con filtros, orden, exportación con los mismos filtros, recordatorio y cambio de estado en lote.
 - Recordatorio de reuniones y defensas en las 48 horas previas, una sola vez.
 
+- Reuniones: el estudiante pide una con tema y fecha, y el asesor la acepta, propone otra fecha o la rechaza con motivo. El asesor publica su horario semanal, que orienta pero no obliga. Dirección y Coordinación también las programan. Cancelar ya no borra la reunión. Migración `20261228020000_meeting_requests`: solo agrega columnas y un índice.
+
 ### 4. Interfaz
 - Componentes compartidos en `frontend/src/components/ui/`: `DocumentsCard`, `WorkflowActions`, `WorkTimeline`, `AgendaList`, `PendingDocuments`, `ProcessInsights`, `WorksTable`, `DefenseDialog`, `Modal`.
 - Los botones de decisión salen de `GET /thesis-works/:id/transitions`. La interfaz no repite las reglas.
@@ -65,10 +67,10 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Comprobación | Resultado |
 |---|---|
 | Unitarias del backend | 63 de 63 |
-| Integración del backend, 8 suites | 259 de 259 |
+| Integración del backend, 9 suites | 271 de 271 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
-| Interfaz en Chromium (`frontend/e2e/`), 12 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px y las sesiones |
+| Interfaz en Chromium (`frontend/e2e/`), 13 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones y la solicitud de una reunión |
 
 No se probó: correo real, R2 real, Docker y navegadores distintos de Chromium.
 
@@ -84,6 +86,8 @@ cd frontend && npm run e2e     # con ambos proyectos compilados
 - Las conversaciones desplazaban la página entera al cargar.
 - Varios estados salían sin color porque Tailwind no leía `src/lib`.
 - En equipos con tema oscuro, algunas pantallas quedaban ilegibles. La plataforma usa solo el tema claro.
+- Un asesor podía cambiar el perfil de otro desde la API. Corregido y con prueba.
+- El enlace de una reunión aceptaba direcciones que no eran web. Corregido y con prueba.
 
 ## Decisiones
 - **Sin R2, los archivos se guardan en disco.** Permite usar la plataforma mientras no se decida el alojamiento.

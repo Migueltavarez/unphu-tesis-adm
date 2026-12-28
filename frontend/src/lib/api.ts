@@ -406,10 +406,12 @@ export const meetingsApi = {
     api.get(`/thesis-works/${thesisWorkId}/meetings`).then((r) => r.data),
   create: (thesisWorkId: string, data: any) =>
     api.post(`/thesis-works/${thesisWorkId}/meetings`, data).then((r) => r.data),
+  respond: (id: string, data: { accept: boolean; scheduledAt?: string; location?: string; virtualLink?: string; reply?: string }) =>
+    api.patch(`/meetings/${id}/respond`, data).then((r) => r.data),
   complete: (id: string, notes?: string) =>
     api.patch(`/meetings/${id}/complete`, { notes }).then((r) => r.data),
-  cancel: (id: string) =>
-    api.delete(`/meetings/${id}`).then((r) => r.data),
+  cancel: (id: string, reason?: string) =>
+    api.delete(`/meetings/${id}`, { data: { reason } }).then((r) => r.data),
 };
 
 // ─── Audit ───────────────────────────────────────────────────

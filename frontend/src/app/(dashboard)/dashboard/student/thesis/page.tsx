@@ -1,12 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { documentsApi, studentsApi, meetingsApi } from '@/lib/api';
+import { documentsApi, studentsApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate } from '@/lib/utils';
 import { STUDENT_PHASES, getStudentGuidance } from '@/lib/studentGuidance';
 import StatusBadge from '@/components/ui/StatusBadge';
 import PhaseStepper from '@/components/ui/PhaseStepper';
+import MeetingsCard from '@/components/ui/MeetingsCard';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import DocumentsCard from '@/components/ui/DocumentsCard';
 import StudentStageCard from '@/components/ui/StudentStageCard';
@@ -138,12 +139,6 @@ export default function StudentThesisPage() {
   const { data: documents } = useQuery<WorkDocuments>({
     queryKey: ['documents', activeWork?.id],
     queryFn: () => documentsApi.list(activeWork!.id),
-    enabled: !!activeWork?.id,
-  });
-
-  const { data: meetings = [] } = useQuery({
-    queryKey: ['student-meetings', activeWork?.id],
-    queryFn: () => meetingsApi.list(activeWork!.id),
     enabled: !!activeWork?.id,
   });
 
@@ -330,40 +325,7 @@ export default function StudentThesisPage() {
 
           <ExtensionsCard workId={activeWork.id} />
 
-          {/* Próximas reuniones */}
-          {(meetings as any[]).length > 0 && (
-            <div className="card overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100">
-                <h3 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-unphu-600" />
-                  Reuniones con el asesor
-                </h3>
-              </div>
-              <div className="divide-y divide-gray-50">
-                {(meetings as any[])
-                  .filter((m: any) => !m.completed)
-                  .slice(0, 3)
-                  .map((m: any) => (
-                    <div key={m.id} className="px-5 py-3 space-y-1">
-                      <p className="text-xs font-medium text-gray-900">
-                        {new Date(m.scheduledAt).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}
-                      </p>
-                      {m.location && (
-                        <p className="text-xs text-gray-500 flex items-center gap-1">
-                          <MapPin className="w-2.5 h-2.5 flex-shrink-0" /> {m.location}
-                        </p>
-                      )}
-                      {m.agenda && (
-                        <p className="text-xs text-gray-400 line-clamp-1">{m.agenda}</p>
-                      )}
-                    </div>
-                  ))}
-                {(meetings as any[]).filter((m: any) => !m.completed).length === 0 && (
-                  <p className="text-xs text-gray-400 text-center py-4">No hay reuniones pendientes</p>
-                )}
-              </div>
-            </div>
-          )}
+          <MeetingsCard workId={activeWork.id} advisor={activeWork.advisor} />
 
           <WorkTimeline workId={activeWork.id} />
         </div>

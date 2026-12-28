@@ -4,7 +4,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## Siguiente tarea
 
-**P2.3: disponibilidad del asesor y propuesta de horarios.** El asesor publica franjas y el estudiante pide una; la reunión nace de esa solicitud. Incluir que Dirección pueda crear reuniones. Antes de construirlo, revisar el módulo de reuniones y la agenda (`backend/src/insights/`).
+**P2.1: NestJS 11.** Cierra los avisos de seguridad que quedan en dependencias del backend. Actualizar `@nestjs/*` juntos, revisar rutas con comodines (Express 5) y pasar las tres suites: unitarias, integración e interfaz.
 
 ## Decisiones que no puede tomar el desarrollo
 
@@ -28,7 +28,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 1. NestJS 11: cierra los avisos de seguridad restantes en dependencias transitivas del backend.
 2. Periodos académicos con fechas de apertura y cierre.
-3. Disponibilidad del asesor y propuesta de horarios para reuniones. Dirección tampoco puede crear reuniones.
+3. ~~Horario del asesor y solicitud de reuniones.~~ Hecho. Queda avisar si dos reuniones del mismo asesor coinciden.
 4. Unir los paneles de pagos de Coordinación y Administración, que repiten código.
 5. Paginación en usuarios y estudiantes: hoy se cargan completos.
 6. Incluir en la exportación a Word las imágenes del documento. Hoy queda una nota en su lugar.

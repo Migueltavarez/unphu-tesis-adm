@@ -7,6 +7,7 @@ import { thesisApi, advisorsApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ProcessTimeline from '@/components/ui/ProcessTimeline';
+import MeetingsCard from '@/components/ui/MeetingsCard';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
 import ExtensionsCard from '@/components/ui/ExtensionsCard';
@@ -303,6 +304,8 @@ export default function CoordinatorWorkDetailPage() {
           <FeedbackChecklist workId={work.id} />
 
           <ExtensionsCard workId={work.id} />
+
+          <MeetingsCard workId={work.id} advisor={work.advisor} />
 
         </div>
       </div>

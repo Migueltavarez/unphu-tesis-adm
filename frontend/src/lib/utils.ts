@@ -1,7 +1,7 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import toast from 'react-hot-toast';
-import { DocumentType, ThesisStatus, UserRole } from '@/types';
+import { AvailabilitySlot, DocumentType, ThesisStatus, UserRole } from '@/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -150,4 +150,14 @@ export async function openInNewTab(getUrl: () => Promise<{ url: string }>, fallb
     tab?.close();
     toast.error(apiErrorMessage(error, fallback));
   }
+}
+
+export const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+const clock = (time: string) => formatTime(`2000-01-01T${time}`);
+
+/** "Lunes de 2:00 p. m. a 4:00 p. m., martes de…" */
+export function availabilityText(slots: AvailabilitySlot[] = []): string {
+  const text = slots.map((s) => `${WEEKDAYS[s.day - 1].toLowerCase()} de ${clock(s.from)} a ${clock(s.to)}`).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

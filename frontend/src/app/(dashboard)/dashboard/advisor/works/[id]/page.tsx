@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { thesisApi, thesisDocumentsApi, meetingsApi } from '@/lib/api';
-import { formatDate, localToIso } from '@/lib/utils';
+import { thesisApi, thesisDocumentsApi } from '@/lib/api';
+import { formatDate } from '@/lib/utils';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ProcessTimeline from '@/components/ui/ProcessTimeline';
+import MeetingsCard from '@/components/ui/MeetingsCard';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
 import AbstractCard from '@/components/ui/AbstractCard';
@@ -17,13 +18,11 @@ import ExtensionsCard from '@/components/ui/ExtensionsCard';
 import AdvanceFileButton from '@/components/ui/AdvanceFileButton';
 import AdvanceReviewForm from '@/components/ui/AdvanceReviewForm';
 import ChatPanel from '@/components/ui/ChatPanel';
-import { ArrowLeft, Upload, BookOpen, ChevronRight, Eye, CalendarPlus, MapPin, Link2, AlignLeft, CheckSquare, Trash2, Calendar } from 'lucide-react';
+import { ArrowLeft, Upload, BookOpen, ChevronRight, Eye } from 'lucide-react';
 
 export default function AdvisorWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [showMeetingForm, setShowMeetingForm] = useState(false);
-  const [meetingForm, setMeetingForm] = useState({ scheduledAt: '', location: '', virtualLink: '', agenda: '' });
 
   const { data: work, isLoading } = useQuery({
     queryKey: ['advisor-work', id],
@@ -36,31 +35,6 @@ export default function AdvisorWorkDetailPage() {
     queryFn: () => thesisDocumentsApi.getOrCreate(id),
     enabled: !!id,
     retry: false,
-  });
-
-  const { data: meetings = [] } = useQuery({
-    queryKey: ['meetings', id],
-    queryFn: () => meetingsApi.list(id),
-    enabled: !!id,
-  });
-
-  const createMeetingMutation = useMutation({
-    mutationFn: (data: any) => meetingsApi.create(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['meetings', id] });
-      setShowMeetingForm(false);
-      setMeetingForm({ scheduledAt: '', location: '', virtualLink: '', agenda: '' });
-    },
-  });
-
-  const completeMeetingMutation = useMutation({
-    mutationFn: (meetingId: string) => meetingsApi.complete(meetingId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meetings', id] }),
-  });
-
-  const cancelMeetingMutation = useMutation({
-    mutationFn: (meetingId: string) => meetingsApi.cancel(meetingId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meetings', id] }),
   });
 
   const startWorkMutation = useMutation({
@@ -268,136 +242,7 @@ export default function AdvisorWorkDetailPage() {
 
           <ExtensionsCard workId={work.id} />
 
-          {/* Reuniones */}
-          <div className="card overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-              <h3 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-unphu-600" />
-                Reuniones
-              </h3>
-              <button
-                onClick={() => setShowMeetingForm((v) => !v)}
-                className="flex items-center gap-1 text-xs text-unphu-600 hover:text-unphu-700 font-medium"
-              >
-                <CalendarPlus className="w-3.5 h-3.5" />
-                Programar
-              </button>
-            </div>
-
-            {showMeetingForm && (
-              <div className="px-5 py-4 border-b border-gray-100 space-y-3 bg-gray-50">
-                <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1">Fecha y hora *</label>
-                  <input
-                    type="datetime-local"
-                    value={meetingForm.scheduledAt}
-                    onChange={(e) => setMeetingForm((f) => ({ ...f, scheduledAt: e.target.value }))}
-                    className="input text-sm w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1 flex items-center gap-1">
-                    <MapPin className="w-3 h-3" /> Lugar
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ej. Sala 301, Edificio A"
-                    value={meetingForm.location}
-                    onChange={(e) => setMeetingForm((f) => ({ ...f, location: e.target.value }))}
-                    className="input text-sm w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1 flex items-center gap-1">
-                    <Link2 className="w-3 h-3" /> Enlace virtual
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://meet.google.com/..."
-                    value={meetingForm.virtualLink}
-                    onChange={(e) => setMeetingForm((f) => ({ ...f, virtualLink: e.target.value }))}
-                    className="input text-sm w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1 flex items-center gap-1">
-                    <AlignLeft className="w-3 h-3" /> Agenda
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Temas a tratar..."
-                    value={meetingForm.agenda}
-                    onChange={(e) => setMeetingForm((f) => ({ ...f, agenda: e.target.value }))}
-                    className="input text-sm w-full resize-none"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => createMeetingMutation.mutate({ ...meetingForm, scheduledAt: localToIso(meetingForm.scheduledAt) })}
-                    disabled={!meetingForm.scheduledAt || createMeetingMutation.isPending}
-                    className="flex-1 btn-primary text-sm py-1.5"
-                  >
-                    {createMeetingMutation.isPending ? 'Guardando...' : 'Programar reunión'}
-                  </button>
-                  <button onClick={() => setShowMeetingForm(false)} className="btn-secondary text-sm py-1.5 px-3">
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="divide-y divide-gray-50">
-              {(meetings as any[]).length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-6">No hay reuniones programadas</p>
-              ) : (
-                (meetings as any[]).map((m: any) => (
-                  <div key={m.id} className={`px-5 py-3 space-y-1 ${m.completed ? 'opacity-60' : ''}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-gray-900">
-                          {new Date(m.scheduledAt).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}
-                        </p>
-                        {m.location && (
-                          <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-                            <MapPin className="w-2.5 h-2.5 flex-shrink-0" /> {m.location}
-                          </p>
-                        )}
-                        {m.virtualLink && (
-                          <a href={m.virtualLink} target="_blank" rel="noopener noreferrer" className="text-xs text-unphu-600 hover:underline flex items-center gap-1 mt-0.5">
-                            <Link2 className="w-2.5 h-2.5 flex-shrink-0" /> Enlace virtual
-                          </a>
-                        )}
-                      </div>
-                      {!m.completed && (
-                        <div className="flex gap-1 flex-shrink-0">
-                          <button
-                            onClick={() => completeMeetingMutation.mutate(m.id)}
-                            title="Marcar como realizada" aria-label="Marcar como realizada"
-                            className="text-green-600 hover:text-green-700 p-0.5"
-                          >
-                            <CheckSquare className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => cancelMeetingMutation.mutate(m.id)}
-                            title="Cancelar reunión" aria-label="Cancelar reunión"
-                            className="text-red-400 hover:text-red-600 p-0.5"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                      {m.completed && (
-                        <span className="text-xs text-green-600 font-medium flex-shrink-0">Completada</span>
-                      )}
-                    </div>
-                    {m.agenda && (
-                      <p className="text-xs text-gray-500 bg-gray-50 rounded px-2 py-1 line-clamp-2">{m.agenda}</p>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <MeetingsCard workId={work.id} advisor={work.advisor} />
 
           {/* Info */}
           <div className="card p-5 space-y-3">

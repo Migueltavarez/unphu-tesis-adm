@@ -267,13 +267,15 @@ model Student {
 // ─── Asesor ──────────────────────────────────────────────────
 
 model Advisor {
-  id          String   @id @default(uuid())
-  userId      String   @unique
-  department  String?
-  specialties String[]
-  maxWorkload Int      @default(5)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  department   String?
+  specialties  String[]
+  maxWorkload  Int      @default(5)
+  // Horario semanal para reuniones: [{ day: 1-7 (lunes = 1), from: '14:00', to: '16:00' }]
+  availability Json     @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   thesisWorks ThesisWork[]
@@ -583,21 +585,32 @@ model AdvisorChange {
 
 // ─── Reunión ─────────────────────────────────────────────────
 
+enum MeetingStatus {
+  REQUESTED // la pidió el estudiante y falta la respuesta
+  CONFIRMED
+  DECLINED
+  CANCELLED
+}
+
 model Meeting {
-  id           String   @id @default(uuid())
+  id           String        @id @default(uuid())
   thesisWorkId String
   scheduledAt  DateTime
   location     String?
   virtualLink  String?
-  agenda       String?  @db.Text
-  notes        String?  @db.Text
+  agenda       String?       @db.Text
+  notes        String?       @db.Text
   attendees    String[]
-  completed    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  completed    Boolean       @default(false)
+  status       MeetingStatus @default(CONFIRMED)
+  createdById  String?
+  reply        String?       @db.Text // motivo al rechazar o cancelar
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   thesisWork ThesisWork @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
 
+  @@index([thesisWorkId, status])
   @@map("meetings")
 }
 

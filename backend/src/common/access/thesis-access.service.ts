@@ -7,9 +7,10 @@ import { PrismaService } from '../../prisma/prisma.service';
  * - read:   leer el contenido de la tesis. Dueño, asesor asignado, jurado asignado y staff académico.
  * - review: comentar y cambiar el estado de secciones. Dueño, asesor asignado y Coordinación.
  * - write:  modificar el contenido. Dueño y Coordinación.
- * - advise: acciones del asesor (reuniones). Asesor asignado y Coordinación.
+ * - advise: responder y cerrar reuniones. Asesor asignado, Coordinación y Dirección.
+ * - meet:   pedir, programar o cancelar reuniones. Los mismos y el dueño.
  */
-export type AccessMode = 'record' | 'read' | 'review' | 'write' | 'advise';
+export type AccessMode = 'record' | 'read' | 'review' | 'write' | 'advise' | 'meet';
 
 export interface AccessUser {
   id: string;
@@ -27,7 +28,8 @@ const RULES: Record<AccessMode, { owner: boolean; advisor: boolean; juror: boole
   read: { owner: true, advisor: true, juror: true, staff: ACADEMIC },
   review: { owner: true, advisor: true, juror: false, staff: MANAGERS },
   write: { owner: true, advisor: false, juror: false, staff: MANAGERS },
-  advise: { owner: false, advisor: true, juror: false, staff: MANAGERS },
+  advise: { owner: false, advisor: true, juror: false, staff: ACADEMIC },
+  meet: { owner: true, advisor: true, juror: false, staff: ACADEMIC },
 };
 
 const PARTICIPANTS = {

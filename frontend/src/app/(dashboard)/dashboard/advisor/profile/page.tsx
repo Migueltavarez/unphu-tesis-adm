@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { advisorsApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
+import { apiErrorMessage, WEEKDAYS } from '@/lib/utils';
+import { AvailabilitySlot } from '@/types';
 import { CheckCircle, BookOpen, X, Plus } from 'lucide-react';
 
 interface ProfileForm {
@@ -17,6 +19,7 @@ export default function AdvisorProfilePage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [specialties, setSpecialties] = useState<string[]>([]);
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
   const [specialtyInput, setSpecialtyInput] = useState('');
 
   const { data: profile, isLoading } = useQuery({
@@ -34,12 +37,14 @@ export default function AdvisorProfilePage() {
     if (profile) {
       reset({ department: profile.department || '', maxWorkload: profile.maxWorkload || 5 });
       setSpecialties(profile.specialties || []);
+      setAvailability(profile.availability || []);
     }
   }, [profile, reset]);
 
   const mutation = useMutation({
+    meta: { inlineError: true },
     mutationFn: (data: ProfileForm) => {
-      const payload = { ...data, specialties };
+      const payload = { ...data, specialties, availability };
       return profile
         ? advisorsApi.updateProfile(profile.id, payload)
         : advisorsApi.createProfile(payload);
@@ -57,6 +62,9 @@ export default function AdvisorProfilePage() {
       setSpecialtyInput('');
     }
   };
+
+  const changeSlot = (index: number, change: Partial<AvailabilitySlot>) =>
+    setAvailability((all) => all.map((slot, i) => (i === index ? { ...slot, ...change } : slot)));
 
   const removeSpecialty = (s: string) => setSpecialties(specialties.filter((x) => x !== s));
 
@@ -139,9 +147,36 @@ export default function AdvisorProfilePage() {
             )}
           </div>
 
+          <fieldset>
+            <legend className="label">Horario para reuniones</legend>
+            <p className="text-xs text-gray-500 mb-2">Tus estudiantes lo ven al pedir una reunión. Tú confirmas cada una.</p>
+            <div className="space-y-2">
+              {availability.map((slot, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                  <select aria-label="Día" className="input w-auto" value={slot.day} onChange={(e) => changeSlot(i, { day: Number(e.target.value) })}>
+                    {WEEKDAYS.map((name, d) => <option key={name} value={d + 1}>{name}</option>)}
+                  </select>
+                  de
+                  <input aria-label="Desde" type="time" required className="input w-auto" value={slot.from} onChange={(e) => changeSlot(i, { from: e.target.value })} />
+                  a
+                  <input aria-label="Hasta" type="time" required className="input w-auto" value={slot.to} onChange={(e) => changeSlot(i, { to: e.target.value })} />
+                  <button type="button" aria-label="Quitar horario" onClick={() => setAvailability((all) => all.filter((_, j) => j !== i))} className="p-1 text-gray-400 hover:text-red-600">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button" className="btn-secondary text-sm mt-2 inline-flex items-center gap-1.5"
+              onClick={() => setAvailability((all) => [...all, { day: 1, from: '14:00', to: '16:00' }])}
+            >
+              <Plus className="w-4 h-4" /> Añadir horario
+            </button>
+          </fieldset>
+
           {mutation.isError && (
             <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-              Ocurrió un error al guardar. Intenta de nuevo.
+              {apiErrorMessage(mutation.error, 'Ocurrió un error al guardar. Intenta de nuevo.')}
             </p>
           )}
 

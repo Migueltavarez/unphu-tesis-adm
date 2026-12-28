@@ -437,3 +437,21 @@ export interface ProcessInsights {
   advisors: { id: string; name: string; active: number; max: number; pendingReviews: number; oldestPendingDays: number | null }[];
   recent: { id: string; at: string; status: ThesisStatus; actor: string | null; thesisWorkId: string; title: string; student: string | null }[];
 }
+
+export interface AvailabilitySlot {
+  /** Lunes = 1, domingo = 7 */
+  day: number;
+  from: string;
+  to: string;
+}
+
+export interface Meeting {
+  id: string;
+  scheduledAt: string;
+  location: string | null;
+  virtualLink: string | null;
+  agenda: string | null;
+  reply: string | null;
+  completed: boolean;
+  status: 'REQUESTED' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
+}

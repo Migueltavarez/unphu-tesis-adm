@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AdvanceStatus, Prisma, ThesisStatus, UserRole } from '@prisma/client';
+import { AdvanceStatus, Prisma, MeetingStatus, ThesisStatus, UserRole } from '@prisma/client';
 import { AccessUser, JUROR_ROLES } from '../common/access/thesis-access.service';
 import { DOCUMENT_LABEL, STATUS_LABEL } from '../common/labels';
 import { documentScope, inboxTypes } from '../documents/document.rules';
@@ -35,7 +35,7 @@ export class InsightsService {
       this.prisma.statusHistory.findMany({ where }),
       this.prisma.document.findMany({ where: { ...where, ...documentScope(user.role) } }),
       academic ? this.prisma.advance.findMany({ where }) : [],
-      academic ? this.prisma.meeting.findMany({ where }) : [],
+      academic ? this.prisma.meeting.findMany({ where: { ...where, status: MeetingStatus.CONFIRMED } }) : [],
       this.prisma.presentation.findUnique({ where }),
       this.prisma.advisorChange.findMany({
         where: { ...where, fromAdvisorId: { not: null } }, include: { fromAdvisor: { select: { user: NAME } }, toAdvisor: { select: { user: NAME } } },
@@ -137,7 +137,7 @@ export class InsightsService {
     const juror = JUROR_ROLES.includes(user.role);
     const work = { select: { id: true, title: true, status: true, student: { select: { user: NAME } } } } as const;
     const [meetings, defenses, milestones] = await Promise.all([
-      juror ? [] : this.prisma.meeting.findMany({ where: { scheduledAt: range, thesisWork: scope }, include: { thesisWork: work } }),
+      juror ? [] : this.prisma.meeting.findMany({ where: { status: MeetingStatus.CONFIRMED, scheduledAt: range, thesisWork: scope }, include: { thesisWork: work } }),
       this.prisma.presentation.findMany({ where: { scheduledAt: range, thesisWork: scope }, include: { thesisWork: work } }),
       juror ? [] : this.prisma.milestone.findMany({
         where: { dueDate: range, required: true, completedAt: null, thesisWork: { AND: [scope, { status: { notIn: CLOSED_STATUSES } }] } },
