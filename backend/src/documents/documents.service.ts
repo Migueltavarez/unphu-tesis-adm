@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditAction, DocumentReviewStatus, DocumentType, Prisma, ThesisStatus, UserRole } from '@prisma/client';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -103,7 +103,7 @@ export class DocumentsService {
 
     // multer entrega el nombre en latin1; sin esto se dañan las tildes.
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200);
-    const key = `${thesisWorkId}/${type.toLowerCase()}/${uuidv4()}.${format.ext}`;
+    const key = `${thesisWorkId}/${type.toLowerCase()}/${randomUUID()}.${format.ext}`;
     await this.storeFile(key, file);
 
     const doc = await this.prisma.document.create({

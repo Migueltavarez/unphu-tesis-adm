@@ -4,7 +4,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## Siguiente tarea
 
-**P2.1: NestJS 11.** Cierra los avisos de seguridad que quedan en dependencias del backend. Actualizar `@nestjs/*` juntos, revisar rutas con comodines (Express 5) y pasar las tres suites: unitarias, integración e interfaz.
+**P2.5: paginación en usuarios y estudiantes.** Hoy se cargan completos.
 
 ## Decisiones que no puede tomar el desarrollo
 
@@ -26,7 +26,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## P2: mejora importante
 
-1. NestJS 11: cierra los avisos de seguridad restantes en dependencias transitivas del backend.
+1. ~~NestJS 11.~~ Hecho.
 2. Periodos académicos con fechas de apertura y cierre.
 3. ~~Horario del asesor y solicitud de reuniones.~~ Hecho. Queda avisar si dos reuniones del mismo asesor coinciden.
 4. Unir los paneles de pagos de Coordinación y Administración, que repiten código.

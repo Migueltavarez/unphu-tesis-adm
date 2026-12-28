@@ -40,7 +40,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 - Los avisos en vivo se vuelven a conectar cuando el servidor se reinicia; antes quedaban cortados hasta recargar.
 - La redirección tras iniciar sesión solo acepta rutas propias.
 - Una vez validada la elegibilidad, el estudiante ya no cambia su matrícula, carrera, créditos ni índice.
-- Actualizados Next 15.5, nodemailer, multer y tiptap.
+- Actualizados NestJS 11, Next 15.5, nodemailer, multer y tiptap. `npm audit` no encuentra avisos en las dependencias de producción del backend.
 
 - `scripts/respaldo.sh` y `scripts/restaurar.sh` copian y recuperan la base y los archivos. Restaurar se niega si ya hay datos.
 

@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAdvanceDto, CreateAdvanceCommentDto, ReviewAdvanceDto } from './dto/advance.dto';
 import { AdvanceStatus, FeedbackSeverity, ThesisStatus, UserRole } from '@prisma/client';
@@ -54,7 +54,7 @@ export class AdvancesService {
       }
       // multer entrega el nombre en latin1; sin esto se dañan las tildes.
       fileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-      fileUrl = `${thesisWorkId}/advance/${uuidv4()}.pdf`;
+      fileUrl = `${thesisWorkId}/advance/${randomUUID()}.pdf`;
       await this.documents.storeFile(fileUrl, file);
     }
 
