@@ -3,21 +3,17 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { usersApi } from '@/lib/api';
-import { formatDate } from '@/lib/utils';
+import { UserRole } from '@/types';
+import { apiErrorMessage, formatDate, ROLE_LABELS } from '@/lib/utils';
 import { Users, Plus, X, Search, CheckCircle, XCircle, Edit2 } from 'lucide-react';
 
-const ROLES = ['STUDENT', 'ADVISOR', 'COORDINATOR', 'ADMIN', 'DIRECTOR', 'REGISTRO', 'COBROS', 'JURADO', 'EVALUATOR'] as const;
-const ROLE_LABELS: Record<string, string> = {
-  STUDENT: 'Estudiante', ADVISOR: 'Asesor', COORDINATOR: 'Coordinador',
-  ADMIN: 'Admin', EVALUATOR: 'Evaluador', DIRECTOR: 'Director',
-  REGISTRO: 'Dpto. Registro', COBROS: 'Dpto. Cobros', JURADO: 'Jurado',
-};
+const ROLES = Object.keys(ROLE_LABELS) as UserRole[];
 const ROLE_COLORS: Record<string, string> = {
   STUDENT: 'bg-blue-100 text-blue-700', ADVISOR: 'bg-teal-100 text-teal-700',
   COORDINATOR: 'bg-purple-100 text-purple-700', ADMIN: 'bg-red-100 text-red-700',
   EVALUATOR: 'bg-orange-100 text-orange-700', DIRECTOR: 'bg-indigo-100 text-indigo-700',
   REGISTRO: 'bg-cyan-100 text-cyan-700', COBROS: 'bg-yellow-100 text-yellow-700',
-  JURADO: 'bg-pink-100 text-pink-700',
+  CAJA: 'bg-amber-100 text-amber-800', JURADO: 'bg-pink-100 text-pink-700',
 };
 
 export default function AdminUsersPage() {
@@ -101,7 +97,7 @@ export default function AdminUsersPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className={`badge ${ROLE_COLORS[u.role] || 'bg-gray-100 text-gray-600'}`}>
-                      {ROLE_LABELS[u.role] || u.role}
+                      {ROLE_LABELS[u.role as UserRole] || u.role}
                     </span>
                   </td>
                   <td className="px-4 py-3">
@@ -113,7 +109,7 @@ export default function AdminUsersPage() {
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? formatDate(u.lastLogin) : 'Nunca'}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => openEdit(u)} className="text-unphu-600 hover:text-unphu-700 p-1.5 rounded hover:bg-unphu-50">
+                    <button onClick={() => openEdit(u)} aria-label={`Editar a ${u.firstName} ${u.lastName}`} className="text-unphu-600 hover:text-unphu-700 p-1.5 rounded hover:bg-unphu-50">
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                   </td>
@@ -166,7 +162,7 @@ export default function AdminUsersPage() {
               </div>
               {createMutation.isError && (
                 <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
-                  {(createMutation.error as any)?.response?.data?.message || 'Error al crear usuario'}
+                  {apiErrorMessage(createMutation.error, 'Error al crear usuario')}
                 </p>
               )}
               <div className="flex gap-3 pt-2">

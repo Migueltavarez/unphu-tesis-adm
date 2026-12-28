@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AdvanceStatus, Prisma, ThesisStatus, UserRole } from '@prisma/client';
 import { AccessUser, JUROR_ROLES } from '../common/access/thesis-access.service';
 import { DOCUMENT_LABEL, STATUS_LABEL } from '../common/labels';
-import { documentScope } from '../documents/document.rules';
+import { documentScope, inboxTypes } from '../documents/document.rules';
 import { evaluateMilestones } from '../milestones/milestone-plan';
 import { PrismaService } from '../prisma/prisma.service';
 import { CLOSED_STATUSES } from '../risk/risk.rules';
@@ -102,6 +102,28 @@ export class InsightsService {
     if (JUROR_ROLES.includes(user.role)) return { presentation: { jurors: { some: { userId: user.id } } } };
     if (ADMINISTRATIVE.includes(user.role)) return { id: { in: [] } };
     return {};
+  }
+
+  /** Documentos cuya última versión espera la revisión de este rol. */
+  async pendingDocuments(user: AccessUser) {
+    const types = inboxTypes(user.role);
+    if (!types.length) return [];
+    const scope = ADMINISTRATIVE.includes(user.role) ? {} : this.scope(user);
+    const latest = await this.prisma.document.findMany({
+      where: { type: { in: types }, archivedAt: null, thesisWork: { AND: [scope, { status: { notIn: CLOSED_STATUSES } }] } },
+      distinct: ['seriesId'],
+      orderBy: [{ seriesId: 'asc' }, { version: 'desc' }],
+      select: {
+        id: true, type: true, name: true, version: true, createdAt: true, reviewStatus: true, uploadedById: true, thesisWorkId: true,
+        thesisWork: { select: { title: true, student: { select: { user: NAME } } } },
+      },
+    });
+    return latest
+      .filter((d) => d.reviewStatus === 'PENDING' && d.uploadedById !== user.id)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map(({ thesisWork, reviewStatus: _, uploadedById: __, ...d }) => ({
+        ...d, workTitle: thesisWork.title, student: fullName(thesisWork.student?.user),
+      }));
   }
 
   async agenda(user: AccessUser, from: Date, to: Date) {

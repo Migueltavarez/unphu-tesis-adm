@@ -1,6 +1,10 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
+import { ThesisStatus } from '@/types';
+import { STATUS_LABELS } from '@/lib/utils';
+import PrintButton from '@/components/ui/PrintButton';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
@@ -56,7 +60,7 @@ export default function CoordinatorAnalyticsPage() {
   }
 
   const statusData = (metrics?.byStatus ?? []).map((s: any) => ({
-    name: STATUS_GROUPS[s.status]?.label ?? s.status,
+    name: STATUS_LABELS[s.status as ThesisStatus] ?? s.status,
     value: s._count,
     color: STATUS_GROUPS[s.status]?.color ?? '#94a3b8',
   })).sort((a: any, b: any) => b.value - a.value);
@@ -77,9 +81,12 @@ export default function CoordinatorAnalyticsPage() {
 
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Analytics del programa</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Métricas en tiempo real de trabajos de grado</p>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Analíticas del programa</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Estado actual de los trabajos de grado</p>
+        </div>
+        <PrintButton />
       </div>
 
       {/* KPI Cards */}
@@ -197,6 +204,8 @@ export default function CoordinatorAnalyticsPage() {
           })}
         </div>
       </div>
+
+      <ProcessInsights show={['stages', 'advisors']} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import PendingDocuments from '@/components/ui/PendingDocuments';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { paymentsApi, thesisApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
@@ -67,6 +68,8 @@ export default function CobrosPaymentsPage() {
           <Download className="w-4 h-4" /> Exportar CSV
         </button>
       </div>
+
+      <PendingDocuments />
 
       {/* Works awaiting amount – REGISTERED */}
       <section>

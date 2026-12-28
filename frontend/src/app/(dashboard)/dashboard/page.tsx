@@ -12,6 +12,7 @@ const ROLE_HOME: Record<string, string> = {
   COBROS:      '/dashboard/cobros',
   CAJA:        '/dashboard/caja',
   JURADO:      '/dashboard/jurado',
+  EVALUATOR:   '/dashboard/jurado',
   ADMIN:       '/dashboard/admin',
 };
 

@@ -1,5 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { studentsApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate, STATUS_LABELS } from '@/lib/utils';
@@ -107,6 +108,12 @@ export default function StudentPaymentPage() {
             </p>
           </div>
         </div>
+      )}
+
+      {currentStatus === 'CAJA_PENDING' && (
+        <p className="text-sm text-gray-600">
+          Si ya pagaste, puedes adjuntar la foto o el PDF del recibo en <Link href="/dashboard/student/thesis#documentos" className="text-unphu-700 hover:underline">Documentos</Link>. Caja lo revisa y confirma el pago.
+        </p>
       )}
 
       {/* Payment process stages */}

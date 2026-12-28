@@ -4,21 +4,24 @@ import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { thesisApi, thesisDocumentsApi, meetingsApi } from '@/lib/api';
-import { formatDate, STATUS_LABELS } from '@/lib/utils';
+import { formatDate, localToIso } from '@/lib/utils';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ProcessTimeline from '@/components/ui/ProcessTimeline';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
+import AbstractCard from '@/components/ui/AbstractCard';
+import DocumentsCard from '@/components/ui/DocumentsCard';
+import WorkflowActions from '@/components/ui/WorkflowActions';
+import WorkTimeline from '@/components/ui/WorkTimeline';
 import ExtensionsCard from '@/components/ui/ExtensionsCard';
 import AdvanceFileButton from '@/components/ui/AdvanceFileButton';
 import AdvanceReviewForm from '@/components/ui/AdvanceReviewForm';
 import ChatPanel from '@/components/ui/ChatPanel';
-import { ArrowLeft, Upload, CheckCircle, FileText, BookOpen, ChevronRight, Eye, CalendarPlus, MapPin, Link2, AlignLeft, CheckSquare, Trash2, Calendar } from 'lucide-react';
+import { ArrowLeft, Upload, BookOpen, ChevronRight, Eye, CalendarPlus, MapPin, Link2, AlignLeft, CheckSquare, Trash2, Calendar } from 'lucide-react';
 
 export default function AdvisorWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [comment, setComment] = useState<Record<string, string>>({});
   const [showMeetingForm, setShowMeetingForm] = useState(false);
   const [meetingForm, setMeetingForm] = useState({ scheduledAt: '', location: '', virtualLink: '', agenda: '' });
 
@@ -65,12 +68,10 @@ export default function AdvisorWorkDetailPage() {
       await thesisApi.updateStatus(id, 'WORK_STARTED', 'Asesor inicia el trabajo');
       return thesisApi.updateStatus(id, 'IN_DEVELOPMENT', 'Trabajo en desarrollo');
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['advisor-work', id] }),
-  });
-
-  const completeWorkMutation = useMutation({
-    mutationFn: () => thesisApi.updateStatus(id, 'WORK_COMPLETED', 'Asesor aprueba todos los módulos del trabajo'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['advisor-work', id] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['advisor-work', id] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', id] });
+    },
   });
 
   if (isLoading) {
@@ -113,51 +114,17 @@ export default function AdvisorWorkDetailPage() {
         </div>
       </div>
 
-      {/* Acciones del asesor sobre el estado del trabajo */}
-      {work.status === 'ADVISOR_ASSIGNED' && (
-        <div className="card p-6 border-l-4 border-unphu-400">
-          <h2 className="font-semibold text-gray-900 mb-2">Iniciar el trabajo</h2>
-          <p className="text-sm text-gray-500 mb-4">
-            Has sido asignado como asesor de {work.student?.user?.firstName}. Cuando estés listo para comenzar la etapa de desarrollo, márcalo aquí.
-          </p>
-          <button
-            onClick={() => startWorkMutation.mutate()}
-            disabled={startWorkMutation.isPending}
-            className="btn-primary flex items-center gap-2"
-          >
-            <CheckCircle className="w-4 h-4" />
-            {startWorkMutation.isPending ? 'Iniciando...' : 'Iniciar desarrollo del trabajo'}
-          </button>
-        </div>
-      )}
-
-      {['IN_DEVELOPMENT', 'ADVISOR_FEEDBACK'].includes(work.status) && (
-        <div className="card p-6 border-l-4 border-emerald-400">
-          <h2 className="font-semibold text-gray-900 mb-2">Trabajo completado</h2>
-          <p className="text-sm text-gray-500 mb-4">
-            Cuando el estudiante haya aprobado todos los módulos del trabajo, márcalo como completado para continuar con la programación de la presentación.
-          </p>
-          <button
-            onClick={() => completeWorkMutation.mutate()}
-            disabled={completeWorkMutation.isPending}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg disabled:opacity-50"
-          >
-            <CheckCircle className="w-4 h-4" />
-            {completeWorkMutation.isPending ? 'Guardando...' : 'Marcar trabajo completado'}
-          </button>
-        </div>
-      )}
+      <WorkflowActions
+        workId={work.id} status={work.status} invalidateKey={['advisor-work', id]}
+        onAction={{ WORK_STARTED: () => startWorkMutation.mutate() }}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Abstract */}
-          {work.abstract && (
-            <div className="card p-6">
-              <h2 className="font-semibold text-gray-900 mb-3">Resumen</h2>
-              <p className="text-sm text-gray-600">{work.abstract}</p>
-            </div>
-          )}
+          <AbstractCard work={work} editable={work.status !== 'PUBLISHED' && work.status !== 'REJECTED'} invalidateKey={['advisor-work', id]} />
+
+          <DocumentsCard workId={work.id} invalidateKey={['advisor-work', id]} />
 
           {/* Documento de tesis – nodos */}
           {thesisDoc && (() => {
@@ -288,9 +255,9 @@ export default function AdvisorWorkDetailPage() {
               </div>
             )}
           </div>
+          <WorkTimeline workId={work.id} />
         </div>
 
-        {/* Timeline */}
         <div className="space-y-6">
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 mb-4 text-sm">Progreso del proceso</h3>
@@ -366,7 +333,7 @@ export default function AdvisorWorkDetailPage() {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => createMeetingMutation.mutate({ ...meetingForm, scheduledAt: new Date(meetingForm.scheduledAt).toISOString() })}
+                    onClick={() => createMeetingMutation.mutate({ ...meetingForm, scheduledAt: localToIso(meetingForm.scheduledAt) })}
                     disabled={!meetingForm.scheduledAt || createMeetingMutation.isPending}
                     className="flex-1 btn-primary text-sm py-1.5"
                   >
@@ -405,14 +372,14 @@ export default function AdvisorWorkDetailPage() {
                         <div className="flex gap-1 flex-shrink-0">
                           <button
                             onClick={() => completeMeetingMutation.mutate(m.id)}
-                            title="Marcar completada"
+                            title="Marcar como realizada" aria-label="Marcar como realizada"
                             className="text-green-600 hover:text-green-700 p-0.5"
                           >
                             <CheckSquare className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => cancelMeetingMutation.mutate(m.id)}
-                            title="Cancelar"
+                            title="Cancelar reunión" aria-label="Cancelar reunión"
                             className="text-red-400 hover:text-red-600 p-0.5"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

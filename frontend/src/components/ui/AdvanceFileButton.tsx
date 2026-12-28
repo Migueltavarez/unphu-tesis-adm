@@ -1,8 +1,7 @@
 'use client';
-import { useMutation } from '@tanstack/react-query';
-import toast from 'react-hot-toast';
 import { FileText } from 'lucide-react';
 import { advancesApi } from '@/lib/api';
+import { openInNewTab } from '@/lib/utils';
 
 interface Props {
   workId: string;
@@ -12,20 +11,13 @@ interface Props {
 
 /** Abre el PDF de un avance con una URL temporal. */
 export default function AdvanceFileButton({ workId, advanceId, fileName }: Props) {
-  const open = useMutation({
-    mutationFn: () => advancesApi.download(workId, advanceId),
-    onSuccess: ({ url }) => window.open(url, '_blank', 'noopener'),
-    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'No se pudo abrir el archivo'),
-  });
-
   return (
     <button
       type="button"
-      onClick={() => open.mutate()}
-      disabled={open.isPending}
-      className="inline-flex items-center gap-1.5 text-sm text-unphu-600 hover:underline disabled:opacity-50"
+      onClick={() => openInNewTab(() => advancesApi.download(workId, advanceId), 'No se pudo abrir el archivo')}
+      className="inline-flex items-center gap-1.5 text-sm text-unphu-600 hover:underline text-left"
     >
-      <FileText className="w-4 h-4" /> {fileName}
+      <FileText className="w-4 h-4 flex-shrink-0" /> {fileName}
     </button>
   );
 }

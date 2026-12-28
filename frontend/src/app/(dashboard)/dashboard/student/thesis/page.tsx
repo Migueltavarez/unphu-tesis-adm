@@ -1,16 +1,20 @@
 'use client';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { studentsApi, advancesApi, documentsApi, meetingsApi } from '@/lib/api';
+import { documentsApi, studentsApi, meetingsApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import { formatDate, formatFileSize, STATUS_LABELS } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
 import { STUDENT_PHASES, getStudentGuidance } from '@/lib/studentGuidance';
 import StatusBadge from '@/components/ui/StatusBadge';
 import PhaseStepper from '@/components/ui/PhaseStepper';
 import MilestonesCard from '@/components/ui/MilestonesCard';
+import DocumentsCard from '@/components/ui/DocumentsCard';
+import StudentStageCard from '@/components/ui/StudentStageCard';
+import WorkTimeline from '@/components/ui/WorkTimeline';
+import { WorkDocuments } from '@/types';
 import ExtensionsCard from '@/components/ui/ExtensionsCard';
 import ChatPanel from '@/components/ui/ChatPanel';
-import { FileText, Upload, Download, Clock, User, ArrowLeft, Plus, Calendar, MapPin, ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
+import { FileText, Upload, Clock, User, ArrowLeft, Plus, Calendar, MapPin, ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 
 function DefenseCard({ presentation, status }: { presentation: any; status: string }) {
   const avgGrade = presentation.grades?.length > 0
@@ -131,6 +135,12 @@ export default function StudentThesisPage() {
     (w: any) => !['REJECTED', 'PUBLISHED'].includes(w.status),
   );
 
+  const { data: documents } = useQuery<WorkDocuments>({
+    queryKey: ['documents', activeWork?.id],
+    queryFn: () => documentsApi.list(activeWork!.id),
+    enabled: !!activeWork?.id,
+  });
+
   const { data: meetings = [] } = useQuery({
     queryKey: ['student-meetings', activeWork?.id],
     queryFn: () => meetingsApi.list(activeWork!.id),
@@ -162,7 +172,7 @@ export default function StudentThesisPage() {
     );
   }
 
-  const guidance = getStudentGuidance(activeWork.status, activeWork.id);
+  const guidance = getStudentGuidance(activeWork.status, activeWork.id, { documents, publicationAuthorized: !!activeWork.publicationAuthorizedAt });
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -228,7 +238,7 @@ export default function StudentThesisPage() {
             )}
 
             {/* CTA de etapa: se oculta si apunta a esta misma página (el detalle ya está aquí). */}
-            {guidance.action && guidance.action.href !== '/dashboard/student/thesis' && (
+            {guidance.action && !guidance.action.href.startsWith('/dashboard/student/thesis') && (
               <div className="pt-2 border-t border-gray-100">
                 <Link href={guidance.action.href} className="btn-primary text-sm py-1.5 inline-flex items-center gap-1.5">
                   {guidance.action.label} <ArrowRight className="w-3.5 h-3.5" />
@@ -242,6 +252,8 @@ export default function StudentThesisPage() {
               </div>
             )}
           </div>
+
+          <StudentStageCard work={activeWork} />
 
           {/* Defense & grade card */}
           {(['PRESENTATION_SCHEDULED', 'PRESENTATION_DONE', 'GRADED', 'APPROVED', 'REJECTED'] as string[]).includes(activeWork.status) && activeWork.presentation && (
@@ -288,33 +300,7 @@ export default function StudentThesisPage() {
             )}
           </div>
 
-          {/* Documentos */}
-          <div className="card p-6">
-            <h3 className="font-semibold text-gray-900 mb-4">Documentos</h3>
-            {(!activeWork.documents || activeWork.documents.length === 0) ? (
-              <div className="text-center py-6 text-gray-400">
-                <FileText className="w-8 h-8 mx-auto mb-2" />
-                <p className="text-sm">No hay documentos adjuntos</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {activeWork.documents.map((doc: any) => (
-                  <div key={doc.id} className="flex items-center gap-3 p-3 border border-gray-100 rounded-lg">
-                    <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-900 truncate">{doc.name}</p>
-                      <p className="text-xs text-gray-400">{doc.type} · {formatFileSize(doc.fileSize)}</p>
-                    </div>
-                    {doc.url && (
-                      <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-unphu-600 hover:text-unphu-700">
-                        <Download className="w-4 h-4" />
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <div id="documentos"><DocumentsCard workId={activeWork.id} invalidateKey={['student-profile']} /></div>
 
           {/* Chat con el asesor */}
           {activeWork.advisor && (
@@ -379,24 +365,7 @@ export default function StudentThesisPage() {
             </div>
           )}
 
-          {/* Historial de estados */}
-          {activeWork.statusHistory?.length > 0 && (
-            <div className="card p-5">
-              <h3 className="font-semibold text-gray-900 mb-4 text-sm">Historial de cambios</h3>
-              <div className="space-y-3">
-                {activeWork.statusHistory.slice(0, 6).map((h: any) => (
-                  <div key={h.id} className="flex gap-2.5">
-                    <div className="w-1.5 h-1.5 rounded-full bg-unphu-400 mt-1.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-xs font-medium text-gray-900">{STATUS_LABELS[h.toStatus] || h.toStatus}</p>
-                      <p className="text-xs text-gray-400">{formatDate(h.createdAt)}</p>
-                      {h.notes && <p className="text-xs text-gray-500 mt-0.5">{h.notes}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <WorkTimeline workId={activeWork.id} />
         </div>
       </div>
     </div>

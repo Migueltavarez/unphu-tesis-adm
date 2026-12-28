@@ -369,3 +369,71 @@ export interface AuthResponse {
   accessToken: string;
   refreshToken: string;
 }
+
+// ─── Flujo, documentos y agenda ──────────────────────────────
+
+export interface Transition {
+  to: ThesisStatus;
+  label: string;
+  tone: 'primary' | 'warning' | 'danger';
+  requiresReason: boolean;
+  /** La decide otro rol; Coordinación solo interviene para destrabar. */
+  exceptional: boolean;
+  missing: string[];
+}
+
+type Person = { id: string; firstName: string; lastName: string; role: UserRole };
+
+export interface WorkDocument {
+  id: string;
+  type: DocumentType;
+  name: string;
+  version: number;
+  changeNote?: string | null;
+  fileSize?: number | null;
+  createdAt: string;
+  uploadedById: string;
+  uploadedBy: Person | null;
+  reviewStatus: 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED';
+  reviewNote?: string | null;
+  reviewedBy: Person | null;
+  isPublic: boolean;
+  commentCount: number;
+  canReview: boolean;
+  previous: WorkDocument[];
+}
+
+export interface WorkDocuments {
+  items: WorkDocument[];
+  required: { type: DocumentType; label: string; hint: string; state: 'UPCOMING' | 'MISSING' | 'IN_REVIEW' | 'CHANGES_REQUESTED' | 'DONE' }[];
+  uploadTypes: DocumentType[];
+}
+
+export interface TimelineEvent {
+  id: string;
+  kind: 'status' | 'document' | 'advance' | 'meeting' | 'defense' | 'payment' | 'advisor' | 'extension';
+  at: string;
+  title: string;
+  detail?: string | null;
+  actor?: string | null;
+}
+
+export interface AgendaEvent {
+  id: string;
+  kind: 'meeting' | 'defense' | 'milestone';
+  at: string;
+  allDay: boolean;
+  done: boolean;
+  title: string;
+  location: string | null;
+  link: string | null;
+  thesisWorkId: string;
+  workTitle: string;
+  student: string | null;
+}
+
+export interface ProcessInsights {
+  stages: { status: ThesisStatus; waitingOn: UserRole[]; completed: number; averageDays: number | null; current: number; oldestDays: number | null }[];
+  advisors: { id: string; name: string; active: number; max: number; pendingReviews: number; oldestPendingDays: number | null }[];
+  recent: { id: string; at: string; status: ThesisStatus; actor: string | null; thesisWorkId: string; title: string; student: string | null }[];
+}

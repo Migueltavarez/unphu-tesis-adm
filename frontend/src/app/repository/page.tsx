@@ -1,182 +1,110 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { repositoryApi, careersApi } from '@/lib/api';
-import { formatDate } from '@/lib/utils';
-import { Search, BookOpen, Download, GraduationCap, Filter, ArrowLeft } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, BookOpen, Search } from 'lucide-react';
+import { careersApi, repositoryApi } from '@/lib/api';
+import { Empty, LoadError, Loading } from '@/components/ui/States';
+
+const EMPTY = { search: '', author: '', advisor: '', careerId: '', year: '', type: '' };
+type Filters = typeof EMPTY;
 
 export default function RepositoryPage() {
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [careerId, setCareerId] = useState('');
-  const [year, setYear] = useState('');
+  return <Suspense fallback={<Loading />}><Repository /></Suspense>;
+}
+
+function Repository() {
+  const params = useSearchParams();
+  const [form, setForm] = useState<Filters>({ ...EMPTY, search: params.get('search') ?? '' });
+  const [filters, setFilters] = useState(form);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 400);
-    return () => clearTimeout(t);
-  }, [search]);
+    const timer = setTimeout(() => { setFilters(form); setPage(1); }, 350);
+    return () => clearTimeout(timer);
+  }, [form]);
 
-  const { data: careers } = useQuery({ queryKey: ['careers'], queryFn: careersApi.list });
-  const { data: results, isLoading } = useQuery({
-    queryKey: ['repository', debouncedSearch, careerId, year, page],
-    queryFn: () => repositoryApi.list({ search: debouncedSearch || undefined, careerId: careerId || undefined, year: year ? Number(year) : undefined, page, limit: 12 }),
-    staleTime: 30_000,
+  const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim()));
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['repository', active, page], queryFn: () => repositoryApi.list({ ...active, page, limit: 12 } as any), placeholderData: (previous: any) => previous,
   });
+  const { data: careers = [] } = useQuery<any[]>({ queryKey: ['careers'], queryFn: careersApi.list });
   const { data: stats } = useQuery({ queryKey: ['repo-stats'], queryFn: repositoryApi.stats });
-
-  const years = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i);
+  const field = (name: keyof Filters) => ({
+    id: `repo-${name}`, className: 'input', value: form[name],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [name]: e.target.value }),
+  });
+  const works: any[] = data?.data ?? [];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-unphu-gradient text-white py-16">
-        <div className="max-w-5xl mx-auto px-6 text-center">
-          <Link href="/" className="inline-flex items-center gap-2 text-unphu-200 hover:text-white text-sm mb-6 transition-colors">
-            <ArrowLeft className="w-4 h-4" /> Inicio
-          </Link>
-          <h1 className="text-3xl md:text-4xl font-bold mb-3">
-            Repositorio Digital de Tesis
-          </h1>
-          <p className="text-unphu-200 mb-8">
-            Consulta los trabajos de grado aprobados de la Facultad de Ingeniería UNPHU
-          </p>
-
-          {/* Stats */}
-          <div className="flex justify-center gap-8 text-sm">
-            <div><span className="text-2xl font-bold">{stats?.total || 0}</span><p className="text-unphu-300">Trabajos publicados</p></div>
-            <div><span className="text-2xl font-bold">{stats?.byCareer?.length || 0}</span><p className="text-unphu-300">Carreras</p></div>
-            <div><span className="text-2xl font-bold">{stats?.byYear?.length || 0}</span><p className="text-unphu-300">Años</p></div>
-          </div>
+    <main className="min-h-screen bg-gray-50">
+      <header className="bg-unphu-800 text-white px-6 pt-5 pb-10">
+        <div className="max-w-5xl mx-auto">
+          <Link href="/" className="inline-flex items-center gap-2 text-unphu-200 hover:text-white text-sm"><ArrowLeft className="w-4 h-4" /> Inicio</Link>
+          <h1 className="text-3xl font-bold mt-6">Repositorio de trabajos de grado</h1>
+          <p className="text-unphu-200 mt-2">Trabajos aprobados por la UNPHU y publicados con autorización de sus autores.</p>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-6xl mx-auto px-6 py-10">
-        {/* Filtros */}
-        <div className="card p-5 mb-8 flex flex-col md:flex-row gap-4">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Buscar por título, autor, palabras clave..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-
-              className="input pl-9"
-            />
+      <div className="max-w-5xl mx-auto px-6 py-8">
+        <form className="card p-5 grid sm:grid-cols-6 gap-4" role="search" onSubmit={(e) => e.preventDefault()}>
+          <div className="sm:col-span-6">
+            <label className="label" htmlFor="repo-search">Título, resumen o palabra clave</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden />
+              <input {...field('search')} type="search" className="input pl-9" />
+            </div>
           </div>
-          <select
-            value={careerId}
-            onChange={(e) => { setCareerId(e.target.value); setPage(1); }}
-            className="input md:w-56"
-          >
-            <option value="">Todas las carreras</option>
-            {careers?.map((c: any) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <select
-            value={year}
-            onChange={(e) => { setYear(e.target.value); setPage(1); }}
-            className="input md:w-32"
-          >
-            <option value="">Todos los años</option>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <div className="sm:col-span-3"><label className="label" htmlFor="repo-author">Autor</label><input {...field('author')} /></div>
+          <div className="sm:col-span-3"><label className="label" htmlFor="repo-advisor">Asesor</label><input {...field('advisor')} /></div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="repo-careerId">Carrera</label>
+            <select {...field('careerId')}><option value="">Todas</option>{careers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="repo-year">Año</label>
+            <select {...field('year')}><option value="">Todos</option>{(stats?.byYear ?? []).map((y: any) => <option key={y.year} value={y.year}>{y.year}</option>)}</select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="repo-type">Tipo</label>
+            <select {...field('type')}><option value="">Todos</option><option value="TESIS">Tesis</option><option value="MONOGRAFICO">Monográfico</option></select>
+          </div>
+        </form>
+
+        <div className="flex items-center justify-between mt-6 mb-3 text-sm">
+          <p className="text-gray-600" aria-live="polite">{data ? `${data.total} trabajo${data.total === 1 ? '' : 's'}` : ''}</p>
+          {Object.keys(active).length > 0 && <button onClick={() => setForm(EMPTY)} className="text-unphu-700 hover:underline">Limpiar filtros</button>}
         </div>
 
-        {/* Results */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="animate-spin w-10 h-10 border-2 border-unphu-600 border-t-transparent rounded-full" />
-          </div>
-        ) : results?.data?.length === 0 ? (
-          <div className="text-center py-20 text-gray-400">
-            <BookOpen className="w-14 h-14 mx-auto mb-4" />
-            <p className="text-lg font-medium">No se encontraron resultados</p>
-            <p className="text-sm mt-1">Intenta con otros términos de búsqueda</p>
-          </div>
-        ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {results?.data?.map((work: any) => (
-              <Link
-                key={work.id}
-                href={`/repository/${work.id}`}
-                className="card p-6 hover:shadow-md transition-all hover:-translate-y-0.5 block"
-              >
-                <div className="flex items-start gap-3 mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-unphu-800 flex items-center justify-center flex-shrink-0">
-                    <GraduationCap className="w-5 h-5 text-gold-400" />
-                  </div>
-                  <div>
-                    <span className="badge bg-blue-50 text-blue-700 text-xs mb-1">
-                      {work.type === 'TESIS' ? 'Tesis' : 'Monográfico'}
-                    </span>
-                    <p className="text-xs text-gray-500">{work.career?.name}</p>
-                  </div>
-                </div>
-
-                <h3 className="font-semibold text-gray-900 text-sm mb-2 line-clamp-2">{work.title}</h3>
-                {work.abstract && (
-                  <p className="text-xs text-gray-500 line-clamp-3 mb-3">{work.abstract}</p>
-                )}
-
-                {work.keywords?.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {work.keywords.slice(0, 3).map((k: string) => (
-                      <span key={k} className="badge bg-gray-100 text-gray-600 text-xs">{k}</span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-                  <div>
-                    <p className="text-xs font-medium text-gray-700">
-                      {work.student?.user?.firstName} {work.student?.user?.lastName}
+        <div className="card">
+          {isLoading ? <Loading /> : isError ? <LoadError onRetry={refetch} /> : works.length === 0 ? (
+            <Empty icon={BookOpen} title={Object.keys(active).length ? 'Ningún trabajo coincide con la búsqueda' : 'Todavía no hay trabajos publicados'} hint={Object.keys(active).length ? 'Prueba con menos filtros.' : undefined} />
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {works.map((w) => (
+                <li key={w.id}>
+                  <Link href={`/repository/${w.id}`} className="block px-6 py-5 hover:bg-gray-50">
+                    <h2 className="font-semibold text-gray-900">{w.title}</h2>
+                    <p className="text-sm text-gray-600 mt-1">
+                      {w.student?.user?.firstName} {w.student?.user?.lastName} · {w.career?.name} · {w.year} · {w.type === 'TESIS' ? 'Tesis' : 'Monográfico'}
                     </p>
-                    <p className="text-xs text-gray-400">{work.year}</p>
-                  </div>
-                  {work.documents?.[0]?.url && (
-                    <a
-                      href={work.documents[0].url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 text-unphu-600 hover:text-unphu-800 text-xs font-medium"
-                    >
-                      <Download className="w-3.5 h-3.5" /> PDF
-                    </a>
-                  )}
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
+                    {w.abstract && <p className="text-sm text-gray-600 mt-2 line-clamp-2 max-w-prose">{w.abstract}</p>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-        {/* Paginación */}
-        {results && results.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 mt-10">
-            <button
-              onClick={() => setPage(page - 1)}
-              disabled={page === 1}
-              className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-sm"
-            >
-              Anterior
-            </button>
-            <span className="text-sm text-gray-500">
-              Página {page} de {results.totalPages}
-            </span>
-            <button
-              onClick={() => setPage(page + 1)}
-              disabled={page === results.totalPages}
-              className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-sm"
-            >
-              Siguiente
-            </button>
+        {data?.totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 mt-6 text-sm">
+            <button onClick={() => setPage(page - 1)} disabled={page === 1} className="btn-secondary disabled:opacity-50">Anterior</button>
+            <span className="text-gray-600">Página {page} de {data.totalPages}</span>
+            <button onClick={() => setPage(page + 1)} disabled={page >= data.totalPages} className="btn-secondary disabled:opacity-50">Siguiente</button>
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

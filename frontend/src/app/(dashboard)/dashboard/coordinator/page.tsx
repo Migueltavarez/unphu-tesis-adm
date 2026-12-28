@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { thesisApi , extensionsApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { getCoordinatorAction } from '@/lib/coordinatorActions';
+import AgendaList from '@/components/ui/AgendaList';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import StatusBadge from '@/components/ui/StatusBadge';
 import RiskBadge from '@/components/ui/RiskBadge';
 import RiskOverview from '@/components/ui/RiskOverview';
@@ -108,6 +110,8 @@ export default function CoordinatorDashboard() {
       {/* ── Semáforo de seguimiento ──────────────────────────────────────── */}
       <RiskOverview hrefFor={(id) => `/dashboard/coordinator/works/${id}`} />
 
+      <AgendaList />
+
       {/* ── KPIs secundarios ─────────────────────────────────────────────── */}
       <div className="grid grid-cols-3 gap-4">
         {[
@@ -141,6 +145,8 @@ export default function CoordinatorDashboard() {
           </div>
         </div>
       )}
+
+      <ProcessInsights show={['recent']} />
     </div>
   );
 }

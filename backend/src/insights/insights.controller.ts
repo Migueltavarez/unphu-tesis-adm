@@ -33,6 +33,12 @@ export class InsightsController {
     return this.service.agenda(user, start, end);
   }
 
+  @Get('documents/pending-review')
+  @ApiOperation({ summary: 'Documentos que esperan la revisión del usuario, los más antiguos primero' })
+  pendingDocuments(@CurrentUser() user: AccessUser) {
+    return this.service.pendingDocuments(user);
+  }
+
   @Get('insights/process')
   @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
   @ApiOperation({ summary: 'Tiempo por etapa, cuellos de botella, carga de asesores y actividad reciente' })

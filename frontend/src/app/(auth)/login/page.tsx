@@ -38,7 +38,10 @@ function LoginForm() {
   const { login, isLoading } = useAuthStore();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get('redirect');
+  // Solo rutas propias: un enlace no debe poder enviar a otro sitio tras entrar.
+  const target = searchParams.get('redirect');
+  const redirectTo = target && /^\/(?![/\\])/.test(target) ? target : null;
+  const expired = searchParams.get('expired') === '1';
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -68,6 +71,7 @@ function LoginForm() {
         </div>
 
         <div className="card p-8">
+          {expired && <p className="text-sm text-amber-900 bg-amber-50 rounded-lg px-3 py-2 mb-4" role="status">Tu sesión terminó. Entra de nuevo para continuar.</p>}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label className="label">Correo electrónico</label>

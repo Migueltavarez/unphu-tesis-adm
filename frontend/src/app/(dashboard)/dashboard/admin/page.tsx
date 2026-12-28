@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { thesisApi, usersApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
-import StatusBadge from '@/components/ui/StatusBadge';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   Users, FileText, BookOpen, BarChart3, Settings,
   CreditCard, ArrowRight, TrendingUp, Shield,
@@ -93,6 +93,8 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
+
+      <ProcessInsights show={['stages', 'advisors', 'recent']} />
     </div>
   );
 }

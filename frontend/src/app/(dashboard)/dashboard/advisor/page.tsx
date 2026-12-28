@@ -5,6 +5,8 @@ import { advisorsApi , extensionsApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate } from '@/lib/utils';
 import { getAdvisorAction } from '@/lib/advisorActions';
+import AgendaList from '@/components/ui/AgendaList';
+import PendingDocuments from '@/components/ui/PendingDocuments';
 import StatusBadge from '@/components/ui/StatusBadge';
 import RiskBadge from '@/components/ui/RiskBadge';
 import ProcessTimeline from '@/components/ui/ProcessTimeline';
@@ -133,6 +135,10 @@ export default function AdvisorDashboard() {
           </div>
         )}
       </div>
+
+      <PendingDocuments />
+
+      <AgendaList />
 
       {/* ── KPIs secundarios ─────────────────────────────────────────────── */}
       <div className="grid grid-cols-3 gap-4">

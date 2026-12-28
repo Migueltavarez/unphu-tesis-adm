@@ -6,6 +6,9 @@ const config: Config = {
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
+  // La plataforma solo tiene tema claro: con "media" las pantallas que tenían
+  // clases dark: se veían a medias en equipos con el sistema en oscuro.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

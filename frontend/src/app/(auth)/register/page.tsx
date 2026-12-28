@@ -7,9 +7,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { GraduationCap, Loader2 } from 'lucide-react';
-import { authApi } from '@/lib/api';
+import { authApi, saveSession } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import Cookies from 'js-cookie';
 
 const schema = z.object({
   firstName: z.string().min(2, 'Nombre muy corto'),
@@ -46,8 +45,7 @@ export default function RegisterPage() {
         phone: data.phone,
         password: data.password,
       });
-      Cookies.set('accessToken', res.accessToken, { expires: 7 });
-      Cookies.set('refreshToken', res.refreshToken, { expires: 30 });
+      saveSession(res);
       setUser(res.user, res.accessToken);
       toast.success('Cuenta creada exitosamente');
       router.push('/dashboard/student/profile');

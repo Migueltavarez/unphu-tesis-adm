@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { thesisApi, presentationsApi } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/utils';
+import DocumentsCard from '@/components/ui/DocumentsCard';
 import { useAuthStore } from '@/store/auth.store';
 import { GraduationCap, Star, CheckCircle } from 'lucide-react';
 
@@ -89,7 +90,7 @@ export default function JuradoWorkDetailPage() {
         <a href="/dashboard/jurado/works" className="text-sm text-unphu-600 hover:underline">← Volver</a>
         <h1 className="text-2xl font-bold text-gray-900 mt-2">{work.title}</h1>
         <p className="text-gray-500 text-sm">
-          {work.student?.user?.firstName} {work.student?.user?.lastName} · {work.career?.name} · {work.type}
+          {work.student?.user?.firstName} {work.student?.user?.lastName} · {work.career?.name} · {work.type === 'TESIS' ? 'Tesis' : 'Monográfico'}
         </p>
       </div>
 
@@ -122,6 +123,8 @@ export default function JuradoWorkDetailPage() {
           <p className="text-sm text-gray-600 leading-relaxed">{work.abstract}</p>
         </div>
       )}
+
+      <DocumentsCard workId={id} />
 
       <div className="card p-5">
         <div className="flex items-center justify-between mb-4">

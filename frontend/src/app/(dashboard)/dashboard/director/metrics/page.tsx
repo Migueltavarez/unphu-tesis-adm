@@ -1,6 +1,8 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
+import PrintButton from '@/components/ui/PrintButton';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid,
@@ -39,9 +41,12 @@ export default function DirectorMetricsPage() {
 
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Panel del Director</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Vista ejecutiva del programa de trabajos de grado</p>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Métricas</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Indicadores del programa de trabajos de grado</p>
+        </div>
+        <PrintButton />
       </div>
 
       {/* KPI row */}
@@ -190,6 +195,8 @@ export default function DirectorMetricsPage() {
           </div>
         </div>
       </div>
+
+      <ProcessInsights show={['stages', 'advisors']} />
     </div>
   );
 }

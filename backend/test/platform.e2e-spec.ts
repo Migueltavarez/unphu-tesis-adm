@@ -204,6 +204,19 @@ describe('Seguimiento', () => {
     expect((await risk.runAlerts()).eventReminders).toBe(0);
   });
 
+  it('bandeja de documentos: el asesor ve los suyos, Caja solo comprobantes y nadie lo ya revisado', async () => {
+    await setStatus(ThesisStatus.IN_DEVELOPMENT);
+    const receipt = (await upload('RECEIPT', 'ana')).body;
+    const other = (await upload('OTHER', 'ana')).body;
+    const ids = async (who: string) => (await call('get', 'documents/pending-review', who)).body.map((d: any) => d.id);
+    expect(await ids('caja')).toContain(receipt.id);
+    expect(await ids('caja')).not.toContain(other.id);
+    expect(await ids('advisor')).toContain(other.id);
+    expect(await ids('ana')).toEqual([]);
+    await call('patch', `thesis-works/${workId}/documents/${receipt.id}/review`, 'caja', { status: 'APPROVED' });
+    expect(await ids('caja')).not.toContain(receipt.id);
+  });
+
   it('proceso: tiempos por etapa y carga, solo para Coordinación, Dirección y Administración', async () => {
     const res = await call('get', 'insights/process', 'coord');
     expect(res.status).toBe(200);

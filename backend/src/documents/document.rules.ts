@@ -38,6 +38,10 @@ const REVIEWERS: Partial<Record<DocumentType, UserRole[]>> = {
 export const canReviewType = (role: UserRole, type: DocumentType) =>
   role === R.COORDINATOR || role === R.ADMIN || !!REVIEWERS[type]?.includes(role);
 
+/** Tipos que un rol tiene en su bandeja; Coordinación y Administración pueden revisar todos, pero no es su turno. */
+export const inboxTypes = (role: UserRole): DocumentType[] =>
+  Object.values(D).filter((type) => REVIEWERS[type]?.includes(role));
+
 /** Lo que el estudiante debe entregar y desde qué etapa se le pide. */
 export const REQUIRED_DOCUMENTS: { type: DocumentType; from: ThesisStatus; until: ThesisStatus; label: string; hint: string }[] = [
   {

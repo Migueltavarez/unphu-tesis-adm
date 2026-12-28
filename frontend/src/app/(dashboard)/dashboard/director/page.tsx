@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { thesisApi } from '@/lib/api';
 import { STATUS_LABELS, formatDate } from '@/lib/utils';
+import AgendaList from '@/components/ui/AgendaList';
+import PendingDocuments from '@/components/ui/PendingDocuments';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import StatusBadge from '@/components/ui/StatusBadge';
 import RiskOverview from '@/components/ui/RiskOverview';
 import { FileText, ArrowRight, Clock, CheckCircle2 } from 'lucide-react';
@@ -88,6 +91,10 @@ export default function DirectorDashboard() {
       {/* ── Semáforo: tesis en riesgo ─────────────────────────────────────── */}
       <RiskOverview hrefFor={(id) => `/dashboard/director/works/${id}`} />
 
+      <PendingDocuments />
+
+      <AgendaList />
+
       {/* ── KPIs ─────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
@@ -147,6 +154,8 @@ export default function DirectorDashboard() {
           </div>
         )}
       </div>
+
+      <ProcessInsights show={['recent']} />
     </div>
   );
 }

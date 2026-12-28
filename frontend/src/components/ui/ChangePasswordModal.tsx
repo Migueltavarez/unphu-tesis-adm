@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { X, KeyRound, Eye, EyeOff, CheckCircle } from 'lucide-react';
-import { authApi } from '@/lib/api';
+import { authApi, saveSession } from '@/lib/api';
 
 interface Props {
   onClose: () => void;
@@ -23,7 +23,7 @@ export default function ChangePasswordModal({ onClose }: Props) {
     if (form.next !== form.confirm) { setError('Las contraseñas no coinciden.'); return; }
     setLoading(true);
     try {
-      await authApi.changePassword(form.current, form.next);
+      saveSession(await authApi.changePassword(form.current, form.next));
       setSuccess(true);
     } catch (err: any) {
       setError(err?.response?.data?.message ?? 'Contraseña actual incorrecta.');

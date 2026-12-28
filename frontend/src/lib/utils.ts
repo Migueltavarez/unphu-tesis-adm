@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { ThesisStatus } from '@/types';
+import toast from 'react-hot-toast';
+import { DocumentType, ThesisStatus, UserRole } from '@/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -98,4 +99,55 @@ export function getInitials(firstName: string, lastName: string) {
 export function apiErrorMessage(error: unknown, fallback: string): string {
   const message = (error as any)?.response?.data?.message;
   return (Array.isArray(message) ? message.join('. ') : message) || fallback;
+}
+
+export const formatTime = (date: string | Date) => formatDate(date, { hour: 'numeric', minute: '2-digit' });
+export const formatDateTime = (date: string | Date) => formatDate(date, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Un <input type="datetime-local"> no lleva zona: se interpreta en la del navegador y viaja como UTC. */
+export const localToIso = (value: string) => new Date(value).toISOString();
+export const toLocalInput = (date: string | Date) => {
+  const d = new Date(date);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  STUDENT: 'Estudiante', ADVISOR: 'Asesor', COORDINATOR: 'Coordinación', DIRECTOR: 'Dirección', REGISTRO: 'Registro',
+  COBROS: 'Cobros', CAJA: 'Caja', JURADO: 'Jurado', EVALUATOR: 'Evaluador', ADMIN: 'Administración',
+};
+
+export const DOCUMENT_LABELS: Record<DocumentType, string> = {
+  PROPOSAL: 'Propuesta', RECEIPT: 'Comprobante de pago', DRAFT: 'Anteproyecto', FINAL_WORK: 'Trabajo final',
+  PRESENTATION: 'Presentación de la defensa', CERTIFICATE: 'Certificado', OTHER: 'Otro documento',
+};
+
+/** Página del trabajo para cada rol. */
+export function workHref(role: UserRole | undefined, id: string): string {
+  switch (role) {
+    case 'STUDENT': return '/dashboard/student/thesis';
+    case 'ADVISOR': return `/dashboard/advisor/works/${id}`;
+    case 'DIRECTOR': return `/dashboard/director/works/${id}`;
+    case 'JURADO':
+    case 'EVALUATOR': return `/dashboard/jurado/works/${id}`;
+    case 'COORDINATOR':
+    case 'ADMIN': return `/dashboard/coordinator/works/${id}`;
+    default: return '/dashboard';
+  }
+}
+
+/**
+ * Abre un enlace temporal. La pestaña se crea durante el clic: si se abriera
+ * al llegar la respuesta, el navegador la bloquearía.
+ */
+export async function openInNewTab(getUrl: () => Promise<{ url: string }>, fallback: string) {
+  const tab = window.open('', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const { url } = await getUrl();
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (error) {
+    tab?.close();
+    toast.error(apiErrorMessage(error, fallback));
+  }
 }
