@@ -23,6 +23,10 @@ COPY --from=builder /app/dist-seed ./dist-seed
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/prisma ./prisma
 
+# El proceso no necesita root; solo escribe en la carpeta de archivos
+RUN mkdir -p /app/storage && chown node:node /app/storage
+USER node
+
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD wget -qO- http://localhost:3001/health || exit 1

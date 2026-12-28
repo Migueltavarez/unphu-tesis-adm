@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdvanceStatus, AuditAction, DocumentReviewStatus, DocumentType, Prisma, ThesisStatus, UserRole } from '@prisma/client';
+import { STATUS_LABEL } from '../common/labels';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   MIN_REASON, WorkFacts, canExecute, dedicatedStep, findTransition, missingRequirements, transitionsFor,
@@ -102,7 +103,7 @@ export class WorkflowService {
     }
 
     const missing: string[] = [];
-    if (!transition) missing.push(`No se puede cambiar de "${work.status}" a "${to}". Transición no permitida.`);
+    if (!transition) missing.push(`No se puede cambiar de "${STATUS_LABEL[work.status]}" a "${STATUS_LABEL[to]}". Transición no permitida.`);
     const dedicated = transition && dedicatedStep(work.status, to);
     if (dedicated) missing.push(dedicated);
     missing.push(...missingRequirements(to, await this.facts(thesisWorkId), new Date(), work.status));

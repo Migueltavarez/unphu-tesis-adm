@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { toCsv } from '../common/http/csv';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, PaymentStatus, ThesisStatus } from '@prisma/client';
 import { WorkflowService } from '../workflow/workflow.service';
@@ -108,21 +109,16 @@ export class PaymentsService {
 
   async exportCsv(): Promise<string> {
     const payments = await this.findAll();
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Estudiante', 'Matrícula', 'Carrera', 'Título del trabajo', 'Monto (RD$)', 'Estado', 'Fecha fijación monto', 'Fecha confirmación'].join(',');
-    const rows = payments.map((p) => {
-      const student = (p.thesisWork as any)?.student;
-      return [
-        escape(`${student?.user?.firstName ?? ''} ${student?.user?.lastName ?? ''}`.trim()),
-        escape(student?.matricula ?? ''),
-        escape(student?.career?.name ?? ''),
-        escape((p.thesisWork as any)?.title ?? ''),
-        escape(Number(p.amount).toFixed(2)),
-        escape(p.status),
-        escape(p.amountSetAt ? (p.amountSetAt as Date).toISOString().slice(0, 10) : ''),
-        escape(p.confirmedAt ? (p.confirmedAt as Date).toISOString().slice(0, 10) : ''),
-      ].join(',');
-    });
-    return [header, ...rows].join('\n');
+    return toCsv(
+      ['Estudiante', 'Matrícula', 'Carrera', 'Título del trabajo', 'Monto (RD$)', 'Estado', 'Fecha fijación monto', 'Fecha confirmación'],
+      payments.map((p) => {
+        const student = (p.thesisWork as any)?.student;
+        return [
+          `${student?.user?.firstName ?? ''} ${student?.user?.lastName ?? ''}`.trim(), student?.matricula, student?.career?.name,
+          (p.thesisWork as any)?.title, Number(p.amount).toFixed(2), p.status,
+          p.amountSetAt?.toISOString().slice(0, 10), p.confirmedAt?.toISOString().slice(0, 10),
+        ];
+      }),
+    );
   }
 }

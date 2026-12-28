@@ -35,8 +35,11 @@ async function authorize(req: IncomingMessage, deps: CollaborationDeps): Promise
   if (protocol !== COLLAB_PROTOCOL || !token || !deps.jwtSecret) return 401;
 
   let userId: string;
+  let version = 0;
   try {
-    userId = (verify(token, deps.jwtSecret) as { sub?: string }).sub;
+    const payload = verify(token, deps.jwtSecret) as { sub?: string; v?: number };
+    userId = payload.sub;
+    version = payload.v ?? 0;
   } catch {
     return 401;
   }
@@ -44,9 +47,9 @@ async function authorize(req: IncomingMessage, deps: CollaborationDeps): Promise
 
   const user = await deps.prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, isActive: true },
+    select: { id: true, role: true, isActive: true, tokenVersion: true },
   });
-  if (!user?.isActive) return 401;
+  if (!user?.isActive || user.tokenVersion !== version) return 401;
 
   const blockId = ROOM_PATTERN.exec((req.url ?? '').split('?')[0])?.[1];
   if (!blockId) return 403;

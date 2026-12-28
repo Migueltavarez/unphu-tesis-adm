@@ -108,7 +108,7 @@ export class PaymentsAdminController {
     const csv = await this.paymentsService.exportCsv();
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="pagos.csv"');
-    res.send('﻿' + csv);
+    res.send(csv);
   }
 
   @Get()

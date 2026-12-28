@@ -34,14 +34,14 @@ export class UsersController {
   @Post()
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Admin: crear usuario con cualquier rol' })
-  adminCreate(@Body() dto: AdminCreateUserDto) {
-    return this.service.adminCreate(dto);
+  adminCreate(@Body() dto: AdminCreateUserDto, @CurrentUser('id') adminId: string) {
+    return this.service.adminCreate(dto, adminId);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Admin: actualizar usuario (rol, estado)' })
-  adminUpdate(@Param('id') id: string, @Body() dto: AdminUpdateUserDto) {
-    return this.service.adminUpdate(id, dto);
+  adminUpdate(@Param('id') id: string, @Body() dto: AdminUpdateUserDto, @CurrentUser('id') adminId: string) {
+    return this.service.adminUpdate(id, dto, adminId);
   }
 }

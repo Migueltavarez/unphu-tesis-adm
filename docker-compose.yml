@@ -29,13 +29,17 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-unphu_user}:${POSTGRES_PASSWORD:-unphu_pass_2024}@postgres:5432/${POSTGRES_DB:-unphu_tesis_db}
       NODE_ENV: production
+      TRUST_PROXY: 'true'
+      UPLOAD_DIR: /app/storage
+      API_PUBLIC_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api/v1}
     ports:
-      - '3001:3001'
+      # Solo desde este equipo: el acceso público entra por Nginx
+      - '127.0.0.1:3001:3001'
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
-      - backend_uploads:/app/uploads
+      - backend_storage:/app/storage
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://localhost:3001/health || exit 1']
       interval: 30s
@@ -50,6 +54,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api/v1}
+        NEXT_PUBLIC_COLLAB_URL: ${NEXT_PUBLIC_COLLAB_URL:-ws://localhost/ws}
     container_name: unphu_tesis_frontend
     restart: unless-stopped
     environment:
@@ -73,4 +78,4 @@ services:
 
 volumes:
   postgres_data:
-  backend_uploads:
+  backend_storage:

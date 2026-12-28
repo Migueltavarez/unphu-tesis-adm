@@ -1,15 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsBoolean,
-  IsString,
-  IsEnum,
-  IsOptional,
-  IsUUID,
-  IsArray,
-  IsInt,
-  MinLength,
-  MaxLength,
+  IsBoolean, IsString, IsEnum, IsOptional, IsUUID, IsArray, IsInt, MinLength, MaxLength, Min, Max, IsIn, ArrayMinSize, ArrayMaxSize,
 } from 'class-validator';
 import { WorkType, ThesisStatus } from '@prisma/client';
 
@@ -112,15 +104,42 @@ export class ChangeAdvisorDto {
 }
 
 export class ThesisWorkQueryDto {
-  @ApiPropertyOptional({ enum: ThesisStatus })
+  @ApiPropertyOptional({ description: 'Uno o varios estados separados por coma' })
   @IsOptional()
-  @IsEnum(ThesisStatus)
-  status?: ThesisStatus;
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value))
+  @IsEnum(ThesisStatus, { each: true })
+  status?: ThesisStatus[];
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
   careerId?: string;
+
+  @ApiPropertyOptional({ description: 'Id del asesor, o "none" para los trabajos sin asesor' })
+  @IsOptional()
+  @IsString()
+  advisorId?: string;
+
+  @ApiPropertyOptional({ enum: WorkType })
+  @IsOptional()
+  @IsEnum(WorkType)
+  type?: WorkType;
+
+  @ApiPropertyOptional({ description: 'Niveles del semáforo separados por coma: GREEN,YELLOW,RED,BLACK' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value))
+  @IsIn(['GREEN', 'YELLOW', 'RED', 'BLACK'], { each: true })
+  risk?: string[];
+
+  @ApiPropertyOptional({ enum: ['updatedAt', 'createdAt', 'title', 'student', 'status'] })
+  @IsOptional()
+  @IsIn(['updatedAt', 'createdAt', 'title', 'student', 'status'])
+  sort?: string;
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'] })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  order?: 'asc' | 'desc';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -135,10 +154,45 @@ export class ThesisWorkQueryDto {
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @IsInt()
+  @Min(1)
   page?: number = 1;
 
   @ApiPropertyOptional({ default: 20 })
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(200)
   limit?: number = 20;
+}
+
+export class BulkStatusDto {
+  @ApiProperty({ type: [String] })
+  @IsUUID('4', { each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  ids: string[];
+
+  @ApiProperty({ enum: ThesisStatus })
+  @IsEnum(ThesisStatus)
+  status: ThesisStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+export class BulkReminderDto {
+  @ApiProperty({ type: [String] })
+  @IsUUID('4', { each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  ids: string[];
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(5, { message: 'Escribe el mensaje del recordatorio' })
+  @MaxLength(500)
+  message: string;
 }

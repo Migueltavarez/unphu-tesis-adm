@@ -8,6 +8,7 @@ import {
   Query,
   Res,
   NotFoundException,
+  HttpCode,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -23,6 +24,8 @@ import {
   SubmitProposalDto,
   SubmitDraftDto,
   PublicationAuthorizationDto,
+  BulkStatusDto,
+  BulkReminderDto,
 } from './dto/thesis-work.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
@@ -74,38 +77,28 @@ export class ThesisWorksController {
 
   @Get('export')
   @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
-  @ApiOperation({ summary: 'Exportar trabajos de grado como CSV' })
-  async exportCsv(@Res() res: Response) {
-    const works = await this.prisma.thesisWork.findMany({
-      include: {
-        student: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
-        advisor: { include: { user: { select: { firstName: true, lastName: true } } } },
-        career: { select: { name: true, code: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Título', 'Tipo', 'Estado', 'Carrera', 'Estudiante', 'Matrícula', 'Email', 'Asesor', 'Año', 'Fecha creación'].join(',');
-    const rows = works.map((w) =>
-      [
-        escape(w.title),
-        escape(w.type),
-        escape(w.status),
-        escape(w.career?.name),
-        escape(`${w.student?.user?.firstName ?? ''} ${w.student?.user?.lastName ?? ''}`.trim()),
-        escape((w.student as any)?.matricula ?? ''),
-        escape(w.student?.user?.email ?? ''),
-        escape(`${w.advisor?.user?.firstName ?? ''} ${w.advisor?.user?.lastName ?? ''}`.trim()),
-        escape(w.year),
-        escape(w.createdAt.toISOString().slice(0, 10)),
-      ].join(','),
-    );
-
-    const csv = [header, ...rows].join('\n');
+  @ApiOperation({ summary: 'Exportar los trabajos como CSV, con los mismos filtros de la lista' })
+  async exportCsv(@Query() query: ThesisWorkQueryDto, @CurrentUser() user: AccessUser, @Res() res: Response) {
+    const csv = await this.thesisWorksService.exportCsv(query, user);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="trabajos-grado.csv"');
-    res.send('﻿' + csv);
+    res.send(csv);
+  }
+
+  @Post('bulk/status')
+  @HttpCode(200)
+  @Roles(UserRole.ADMIN, UserRole.COORDINATOR)
+  @ApiOperation({ summary: 'Mover varios trabajos a la misma etapa; cada uno valida sus requisitos' })
+  bulkStatus(@Body() dto: BulkStatusDto, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.bulkStatus(dto, user);
+  }
+
+  @Post('bulk/reminder')
+  @HttpCode(200)
+  @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
+  @ApiOperation({ summary: 'Enviar un recordatorio a los estudiantes de varios trabajos' })
+  bulkReminder(@Body() dto: BulkReminderDto, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.bulkReminder(dto, user);
   }
 
   @Get(':id')

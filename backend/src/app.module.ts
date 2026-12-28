@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { RateLimitGuard } from './common/guards/rate-limit.guard';
+import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter';
 import { HealthController } from './health.controller';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -33,12 +36,17 @@ import { RiskModule } from './risk/risk.module';
 import { MilestonesModule } from './milestones/milestones.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { ExtensionsModule } from './extensions/extensions.module';
+import { InsightsModule } from './insights/insights.module';
 
 @Module({
   controllers: [HealthController],
+  providers: [
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_FILTER, useClass: PrismaExceptionFilter },
+  ],
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: '.env' }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 300 }]),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     PrismaModule,
@@ -70,6 +78,7 @@ import { ExtensionsModule } from './extensions/extensions.module';
     MilestonesModule,
     FeedbackModule,
     ExtensionsModule,
+    InsightsModule,
   ],
 })
 export class AppModule {}

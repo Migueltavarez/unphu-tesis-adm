@@ -120,6 +120,20 @@ export class NotificationsService {
     );
   }
 
+  @OnEvent('user.verify-email')
+  async onVerifyEmail({ user, verifyToken }: any) {
+    await this.sendEmail(user.email, 'Verifica tu correo – UNPHU', this.emailTemplate('Verifica tu correo',
+      `Hola ${esc(user.firstName)},<br><br>${this.button(`/verify-email?token=${verifyToken}`, 'Verificar correo electrónico')}`));
+  }
+
+  @OnEvent('thesis.reminder')
+  async onReminder({ thesisWorkId, title, userId, message }: any) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: CONTACT });
+    if (user) {
+      await this.deliver(user, { type: 'REMINDER', title: 'Recordatorio de Coordinación', message: `${message} ("${title}")`, email: true }, { thesisWorkId });
+    }
+  }
+
   @OnEvent('user.forgot-password')
   async onForgotPassword({ user, resetToken }: any) {
     const frontendUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3000');

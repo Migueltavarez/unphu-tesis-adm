@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  HttpException,
 } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { AccessUser, JUROR_ROLES, ThesisAccessService } from '../common/access/thesis-access.service';
@@ -14,9 +15,14 @@ import {
   AssignAdvisorDto,
   ChangeAdvisorDto,
   ThesisWorkQueryDto,
+  BulkStatusDto,
+  BulkReminderDto,
 } from './dto/thesis-work.dto';
-import { ThesisStatus, UserRole, AuditAction } from '@prisma/client';
-import { RiskService } from '../risk/risk.service';
+import { ThesisStatus, UserRole, AuditAction, Prisma } from '@prisma/client';
+import { LEVEL_LABEL, RiskService } from '../risk/risk.service';
+import { dedicatedStep, findTransition } from '../workflow/workflow.rules';
+import { STATUS_LABEL, TYPE_LABEL } from '../common/labels';
+import { toCsv } from '../common/http/csv';
 import { MilestonesService } from '../milestones/milestones.service';
 import { STATUS_CHANGED, WorkflowService } from '../workflow/workflow.service';
 import { documentScope } from '../documents/document.rules';
@@ -115,39 +121,54 @@ export class ThesisWorksService {
     return thesisWork;
   }
 
+  /** Trabajos que el usuario puede ver, con los filtros de la lista. */
+  private async listWhere(query: ThesisWorkQueryDto, user: AccessUser): Promise<Prisma.ThesisWorkWhereInput> {
+    const { status, careerId, year, search, advisorId, type, risk } = query;
+    const text = { contains: search?.trim(), mode: 'insensitive' as const };
+    const where: Prisma.ThesisWorkWhereInput = {
+      ...(status?.length && { status: { in: status } }),
+      ...(careerId && { careerId }),
+      ...(year && { year }),
+      ...(type && { type }),
+      ...(advisorId && { advisorId: advisorId === 'none' ? null : advisorId }),
+      ...(search?.trim() && {
+        OR: [
+          { title: text },
+          { abstract: text },
+          { student: { matricula: text } },
+          // Cada palabra debe estar en el nombre o en el apellido: "Ana Martínez".
+          {
+            student: {
+              user: { AND: search.trim().split(/\s+/).map((word) => ({ OR: ['firstName', 'lastName'].map((f) => ({ [f]: { contains: word, mode: 'insensitive' } })) })) },
+            },
+          },
+        ],
+      }),
+    };
+
+    // Por la relación, no por el perfil: quien aún no tiene perfil no ve ninguno.
+    if (user.role === UserRole.STUDENT) where.student = { userId: user.id };
+    else if (user.role === UserRole.ADVISOR) where.advisor = { userId: user.id };
+    else if (JUROR_ROLES.includes(user.role)) where.presentation = { jurors: { some: { userId: user.id } } };
+
+    if (risk?.length) {
+      const works = await this.prisma.thesisWork.findMany({ where, select: { id: true, status: true, createdAt: true } });
+      const levels = await this.risk.computeFor(works);
+      return { id: { in: works.filter((w) => risk.includes(levels.get(w.id)?.level)).map((w) => w.id) } };
+    }
+    return where;
+  }
+
   async findAll(query: ThesisWorkQueryDto, userRole: UserRole, userId?: string) {
-    const { status, careerId, year, search, page = 1, limit = 20 } = query;
-    const skip = Math.max(0, (page - 1) * limit);
-
-    const where: any = {};
-    if (status) where.status = status;
-    if (careerId) where.careerId = careerId;
-    if (year) where.year = year;
-    if (search) {
-      where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { abstract: { contains: search, mode: 'insensitive' } },
-        { student: { user: { firstName: { contains: search, mode: 'insensitive' } } } },
-        { student: { user: { lastName: { contains: search, mode: 'insensitive' } } } },
-      ];
-    }
-
-    if (userRole === UserRole.STUDENT) {
-      // Por la relación, no por el perfil: quien aún no tiene perfil no ve ninguno.
-      where.student = { userId };
-    } else if (userRole === UserRole.ADVISOR) {
-      where.advisor = { userId };
-    } else if (JUROR_ROLES.includes(userRole)) {
-      where.presentation = { jurors: { some: { userId } } };
-    }
+    const { page = 1, limit = 20, sort = 'updatedAt', order = 'desc' } = query;
+    const where = await this.listWhere(query, { id: userId, role: userRole });
+    const orderBy: Prisma.ThesisWorkOrderByWithRelationInput[] =
+      sort === 'student' ? [{ student: { user: { lastName: order } } }] : [{ [sort]: order }];
 
     const [data, total] = await Promise.all([
       this.prisma.thesisWork.findMany({
-        where,
-        include: THESIS_INCLUDE,
-        orderBy: { updatedAt: 'desc' },
-        skip,
-        take: limit,
+        where, include: THESIS_INCLUDE, orderBy: [...orderBy, { id: 'asc' }],
+        skip: (page - 1) * limit, take: limit,
       }),
       this.prisma.thesisWork.count({ where }),
     ]);
@@ -156,6 +177,58 @@ export class ThesisWorksService {
       data: await this.risk.attach(data),
       total, page, limit, totalPages: Math.ceil(total / limit),
     };
+  }
+
+  async exportCsv(query: ThesisWorkQueryDto, user: AccessUser) {
+    const works = await this.risk.attach(await this.prisma.thesisWork.findMany({
+      where: await this.listWhere(query, user), include: THESIS_INCLUDE, orderBy: { createdAt: 'desc' },
+    }));
+    const day = (d?: Date | null) => d?.toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });
+    return toCsv(
+      ['Título', 'Tipo', 'Etapa', 'Seguimiento', 'Días sin movimiento', 'Carrera', 'Estudiante', 'Matrícula', 'Correo', 'Asesor', 'Año', 'Inicio', 'Última actualización'],
+      works.map((w) => [
+        w.title, TYPE_LABEL[w.type] ?? w.type, STATUS_LABEL[w.status], w.risk ? LEVEL_LABEL[w.risk.level] : '', w.risk?.daysInactive,
+        w.career?.name, `${w.student.user.firstName} ${w.student.user.lastName}`, w.student.matricula, w.student.user.email,
+        w.advisor ? `${w.advisor.user.firstName} ${w.advisor.user.lastName}` : '', w.year, day(w.createdAt), day(w.updatedAt),
+      ]),
+    );
+  }
+
+  // ── Acciones en lote ─────────────────────────────────────────────────────
+  // Cada trabajo valida por separado: los que no cumplen quedan como estaban
+  // y se explica por qué.
+
+  async bulkStatus({ ids, status, notes }: BulkStatusDto, user: AccessUser) {
+    const results: { id: string; ok: boolean; message?: string }[] = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        const { status: from } = await this.findOneRaw(id);
+        // En lote solo el flujo normal: las excepciones de ADMIN se hacen una a una.
+        if (!findTransition(from, status)) throw new BadRequestException(`No se puede pasar de "${STATUS_LABEL[from]}" a "${STATUS_LABEL[status]}"`);
+        const option = (await this.workflow.available(id, from, user.role)).find((t) => t.to === status);
+        if (!option) throw new BadRequestException(dedicatedStep(from, status) ?? 'Este paso no se puede hacer en lote');
+        if (option.missing.length) throw new BadRequestException(option.missing.join('. '));
+        await this.workflow.request(id, status, user, notes);
+        results.push({ id, ok: true });
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const body = error.getResponse() as { message?: string | string[] } | string;
+        const message = typeof body === 'string' ? body : [body.message].flat().join('. ');
+        results.push({ id, ok: false, message });
+      }
+    }
+    return { updated: results.filter((r) => r.ok).length, results };
+  }
+
+  async bulkReminder({ ids, message }: BulkReminderDto, user: AccessUser) {
+    const works = await this.prisma.thesisWork.findMany({
+      where: { id: { in: ids } }, select: { id: true, title: true, student: { select: { userId: true } } },
+    });
+    for (const work of works) {
+      this.eventEmitter.emit('thesis.reminder', { thesisWorkId: work.id, title: work.title, userId: work.student.userId, message: message.trim() });
+    }
+    await this.audit.log(user.id, AuditAction.CREATE, 'ThesisWork.reminder', undefined, null, { ids: works.map((w) => w.id), message });
+    return { sent: works.length };
   }
 
   async findOne(id: string, userId: string, userRole: UserRole) {

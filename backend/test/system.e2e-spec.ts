@@ -364,8 +364,8 @@ describe('Students Module', () => {
     const res = await PATCH('students/me', {
       careerId: '00000000-0000-0000-0000-000000000000',
     }, studentToken);
-    // Prisma will throw a foreign key or not-found error
-    expect([400, 404, 500]).toContain(res.status);
+    // La referencia no existe: error claro, nunca un 500
+    expect(res.status).toBe(409);
   });
 
   it('T32 – GET /students coordinator lists all students', async () => {
