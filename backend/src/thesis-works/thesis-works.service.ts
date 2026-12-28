@@ -50,6 +50,14 @@ const ALLOWED_STATUS_TRANSITIONS: Partial<Record<ThesisStatus, ThesisStatus[]>> 
   [ThesisStatus.APPROVED]: [ThesisStatus.PUBLISHED],
 };
 
+// Estados que cada rol puede fijar por sí mismo, los mismos que ofrece su panel.
+// Coordinación conserva todas las transiciones de arriba y ADMIN no tiene límite.
+const ROLE_TARGET_STATUSES: Partial<Record<UserRole, ThesisStatus[]>> = {
+  [UserRole.ADVISOR]: [ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
+  [UserRole.DIRECTOR]: [ThesisStatus.DRAFT_APPROVED, ThesisStatus.DRAFT_IN_PROGRESS],
+  [UserRole.REGISTRO]: [ThesisStatus.REGISTERED],
+};
+
 const THESIS_INCLUDE = {
   student: { include: { user: { select: { firstName: true, lastName: true, email: true } }, career: true } },
   advisor: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
@@ -156,11 +164,10 @@ export class ThesisWorksService {
     }
 
     if (userRole === UserRole.STUDENT) {
-      const student = await this.prisma.student.findFirst({ where: { userId } });
-      if (student) where.studentId = student.id;
+      // Por la relación, no por el perfil: quien aún no tiene perfil no ve ninguno.
+      where.student = { userId };
     } else if (userRole === UserRole.ADVISOR) {
-      const advisor = await this.prisma.advisor.findFirst({ where: { userId } });
-      if (advisor) where.advisorId = advisor.id;
+      where.advisor = { userId };
     } else if (JUROR_ROLES.includes(userRole)) {
       where.presentation = { jurors: { some: { userId } } };
     }
@@ -231,6 +238,11 @@ export class ThesisWorksService {
     // registro, admin) son staff institucional que actúa sobre cualquier trabajo.
     if (changedByRole === UserRole.ADVISOR && thesisWork.advisor?.userId !== changedById) {
       throw new ForbiddenException('No tienes acceso a este trabajo de grado');
+    }
+
+    const roleTargets = ROLE_TARGET_STATUSES[changedByRole];
+    if (roleTargets && !roleTargets.includes(dto.status)) {
+      throw new ForbiddenException(`Tu rol no puede pasar un trabajo a "${dto.status}"`);
     }
 
     if (changedByRole !== UserRole.ADMIN && oldStatus !== dto.status) {

@@ -4,7 +4,7 @@
  */
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { ThesisStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { sign } from 'jsonwebtoken';
 import * as request from 'supertest';
@@ -21,6 +21,7 @@ jest.spyOn(NotificationsService.prototype, 'sendEmail').mockResolvedValue(undefi
 
 const TS = Date.now();
 const OTHER_ADVISOR = `asesor.ajeno.${TS}@unphu.edu.do`;
+const NEW_STUDENT = `sin.perfil.${TS}@estudiante.unphu.edu.do`;
 const PW = 'TestPass@2024!';
 
 let app: INestApplication;
@@ -58,18 +59,27 @@ beforeAll(async () => {
     data: { email: OTHER_ADVISOR, password: await bcrypt.hash(PW, 4), role: UserRole.ADVISOR, firstName: 'Asesor', lastName: 'Ajeno', emailVerified: true },
   });
 
+  // Recién registrada: todavía no completa su perfil.
+  await prisma.user.create({
+    data: { email: NEW_STUDENT, password: await bcrypt.hash(PW, 4), role: UserRole.STUDENT, firstName: 'Sin', lastName: 'Perfil', emailVerified: true },
+  });
+
   const logins: Record<string, [string, string]> = {
     owner: ['ana.martinez@estudiante.unphu.edu.do', 'Estudiante@2024'],
     otherStudent: ['luis.santos@estudiante.unphu.edu.do', 'Estudiante@2024'],
     otherAdvisor: [OTHER_ADVISOR, PW],
+    newStudent: [NEW_STUDENT, PW],
+    registro: ['registro@unphu.edu.do', 'Registro@UNPHU2024'],
+    caja: ['caja@unphu.edu.do', 'Caja@UNPHU2024'],
     coordinator: ['coordinacion.tesis@unphu.edu.do', 'Coord@UNPHU2024'],
     director: ['director.academico@unphu.edu.do', 'Director@UNPHU2024'],
     cobros: ['cobros@unphu.edu.do', 'Cobros@UNPHU2024'],
   };
-  await Promise.all(Object.entries(logins).map(async ([who, [email, password]]) => {
+  // En serie: supertest abre y cierra el servidor en cada petición y, en paralelo, una corta a otra.
+  for (const [who, [email, password]] of Object.entries(logins)) {
     const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password });
     tokens[who] = res.body.accessToken;
-  }));
+  }
 
   const workOf = (email: string) => prisma.thesisWork.findFirstOrThrow({
     where: { student: { user: { email } } },
@@ -108,7 +118,7 @@ afterAll(async () => {
     await new Promise<void>((resolve) => (wss ? wss.close(() => resolve()) : resolve()));
     await prisma.meeting.deleteMany({ where: { id: meetingId } });
     await prisma.thesisDocument.deleteMany({ where: { id: { in: [documentId, foreignDocumentId].filter(Boolean) } } });
-    await prisma.user.deleteMany({ where: { email: OTHER_ADVISOR } });
+    await prisma.user.deleteMany({ where: { email: { in: [OTHER_ADVISOR, NEW_STUDENT] } } });
   } finally {
     await app.close();
   }
@@ -212,6 +222,73 @@ describe('Expediente del trabajo', () => {
   it('B3 – Cobros no cambia los datos del trabajo', async () => {
     const res = await call('patch', `thesis-works/${workId}`, 'cobros', { abstract: 'Texto cambiado por alguien ajeno al trabajo' });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Listado, cambios de estado y pagos', () => {
+  const statusOf = async () => (await prisma.thesisWork.findUniqueOrThrow({ where: { id: workId } })).status;
+  const withStatus = async (status: ThesisStatus, run: () => Promise<void>) => {
+    const original = await statusOf();
+    await prisma.thesisWork.update({ where: { id: workId }, data: { status } });
+    try { await run(); } finally {
+      await prisma.thesisWork.update({ where: { id: workId }, data: { status: original } });
+    }
+  };
+
+  it('D1 – sin perfil de estudiante o asesor el listado sale vacío; con perfil, solo lo propio', async () => {
+    for (const who of ['newStudent', 'otherAdvisor']) {
+      const res = await call('get', 'thesis-works', who);
+      expect({ who, status: res.status, total: res.body.total }).toEqual({ who, status: 200, total: 0 });
+    }
+    const mine = await call('get', 'thesis-works?limit=100', 'owner');
+    expect(mine.body.data.map((w: any) => w.id)).toContain(workId);
+    expect(mine.body.data.map((w: any) => w.id)).not.toContain(foreignWorkId);
+    const advised = await call('get', 'thesis-works?limit=100', 'advisor');
+    expect(advised.body.data.map((w: any) => w.id)).toContain(workId);
+  });
+
+  it('D2 – asesor, Dirección y Registro no aprueban ni publican', async () => {
+    const steps: [ThesisStatus, ThesisStatus][] = [
+      [ThesisStatus.PRESENTATION_DONE, ThesisStatus.GRADED],
+      [ThesisStatus.GRADED, ThesisStatus.APPROVED],
+      [ThesisStatus.APPROVED, ThesisStatus.PUBLISHED],
+    ];
+    for (const [from, to] of steps) {
+      await withStatus(from, async () => {
+        for (const who of ['advisor', 'director', 'registro']) {
+          const res = await call('patch', `thesis-works/${workId}/status`, who, { status: to });
+          expect({ who, to, status: res.status }).toEqual({ who, to, status: 403 });
+        }
+        expect(await statusOf()).toBe(from);
+      });
+    }
+  });
+
+  it('D3 – cada rol conserva las transiciones de su panel', async () => {
+    const steps: [string, ThesisStatus, ThesisStatus][] = [
+      ['advisor', ThesisStatus.ADVISOR_ASSIGNED, ThesisStatus.WORK_STARTED],
+      ['advisor', ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT],
+      ['advisor', ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
+      ['director', ThesisStatus.DRAFT_UNDER_REVIEW, ThesisStatus.DRAFT_APPROVED],
+      ['director', ThesisStatus.DRAFT_UNDER_REVIEW, ThesisStatus.DRAFT_IN_PROGRESS],
+      ['registro', ThesisStatus.REGISTRO_PROCESSING, ThesisStatus.REGISTERED],
+    ];
+    for (const [who, from, to] of steps) {
+      await withStatus(from, async () => {
+        const res = await call('patch', `thesis-works/${workId}/status`, who, { status: to });
+        expect({ who, to, status: res.status }).toEqual({ who, to, status: 200 });
+      });
+    }
+  });
+
+  it('D4 – Caja no devuelve el pago de un trabajo publicado y el monto debe ser positivo', async () => {
+    await withStatus(ThesisStatus.PUBLISHED, async () => {
+      expect((await call('patch', `thesis-works/${workId}/payment/reject`, 'caja', { reason: 'x' })).status).toBe(400);
+      expect(await statusOf()).toBe(ThesisStatus.PUBLISHED);
+    });
+    await withStatus(ThesisStatus.REGISTERED, async () => {
+      expect((await call('patch', `thesis-works/${workId}/payment/set-amount`, 'cobros', { amount: -5 })).status).toBe(400);
+    });
   });
 });
 

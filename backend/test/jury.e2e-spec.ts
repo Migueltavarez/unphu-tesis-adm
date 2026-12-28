@@ -118,6 +118,7 @@ describe('Jurado vinculado a cuentas', () => {
     expect((await grade('outsider', 100)).status).toBe(403);
     expect((await grade('coordinator', 100)).status).toBe(403);
     expect((await grade('juror1', 101)).status).toBe(400);
+    expect((await call('post', `thesis-works/${workId}/presentation/grades`, 'juror1', { writtenGrade: 90 })).status).toBe(400); // falta la nota final
     expect(await prisma.grade.count({ where: { thesisWorkId: workId } })).toBe(0);
   });
 

@@ -93,6 +93,11 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({ where: { thesisWorkId } });
     if (!payment) throw new NotFoundException('Pago no encontrado');
 
+    const work = await this.prisma.thesisWork.findUnique({ where: { id: thesisWorkId }, select: { status: true } });
+    if (!([ThesisStatus.CAJA_PENDING, ThesisStatus.PAYMENT_CONFIRMED] as ThesisStatus[]).includes(work.status)) {
+      throw new BadRequestException('El pago solo se puede devolver mientras el trabajo está en Caja o recién pagado');
+    }
+
     await this.prisma.thesisWork.update({
       where: { id: thesisWorkId },
       data: { status: ThesisStatus.REGISTERED }, // regresa a Cobros

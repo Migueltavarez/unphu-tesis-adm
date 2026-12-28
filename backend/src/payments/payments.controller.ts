@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional } from 'class-validator';
+import { IsString, IsNumber, IsPositive, IsOptional } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentStatus, UserRole } from '@prisma/client';
 import { PaymentsService } from './payments.service';
@@ -20,6 +20,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 class SetAmountDto {
   @ApiProperty({ example: 5000, description: 'Monto a pagar (RD$)' })
   @IsNumber()
+  @IsPositive({ message: 'El monto debe ser mayor que cero' })
   amount: number;
 
   @ApiPropertyOptional()

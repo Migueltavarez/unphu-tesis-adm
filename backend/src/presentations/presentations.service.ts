@@ -26,7 +26,7 @@ export class RecordGradeDto {
   @ApiPropertyOptional() @IsOptional() @IsString() evaluatorName?: string;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) writtenGrade?: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) oralGrade?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) finalGrade?: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) finalGrade: number;
   @ApiPropertyOptional() @IsOptional() @IsString() observations?: string;
 }
 
@@ -167,7 +167,7 @@ export class PresentationsService {
         writtenGrade: dto.writtenGrade,
         oralGrade: dto.oralGrade,
         finalGrade: dto.finalGrade,
-        approved: dto.finalGrade !== undefined ? dto.finalGrade >= 70 : null,
+        approved: dto.finalGrade >= 70,
         observations: dto.observations,
       },
     });
