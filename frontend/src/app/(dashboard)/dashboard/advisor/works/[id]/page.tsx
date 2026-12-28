@@ -10,6 +10,7 @@ import ProcessTimeline from '@/components/ui/ProcessTimeline';
 import MilestonesCard from '@/components/ui/MilestonesCard';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
 import ExtensionsCard from '@/components/ui/ExtensionsCard';
+import AdvanceFileButton from '@/components/ui/AdvanceFileButton';
 import AdvanceReviewForm from '@/components/ui/AdvanceReviewForm';
 import ChatPanel from '@/components/ui/ChatPanel';
 import { ArrowLeft, Upload, CheckCircle, FileText, BookOpen, ChevronRight, Eye, CalendarPlus, MapPin, Link2, AlignLeft, CheckSquare, Trash2, Calendar } from 'lucide-react';
@@ -254,21 +255,8 @@ export default function AdvisorWorkDetailPage() {
                       <p className="text-sm text-gray-600 bg-gray-50 rounded-lg p-3 whitespace-pre-line">{adv.description || adv.content}</p>
                     )}
 
-                    {/* Documents */}
-                    {adv.documents?.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {adv.documents.map((doc: any) => (
-                          <a
-                            key={doc.id}
-                            href={doc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs text-unphu-600 hover:underline"
-                          >
-                            <FileText className="w-3 h-3" /> {doc.name}
-                          </a>
-                        ))}
-                      </div>
+                    {adv.fileName && (
+                      <AdvanceFileButton workId={id} advanceId={adv.id} fileName={adv.fileName} />
                     )}
 
                     {/* Comments */}

@@ -5,20 +5,23 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAdvanceDto, CreateAdvanceCommentDto, ReviewAdvanceDto } from './dto/advance.dto';
 import { AdvanceStatus, FeedbackSeverity, ThesisStatus, UserRole } from '@prisma/client';
 import { FeedbackService } from '../feedback/feedback.service';
+import { DocumentsService } from '../documents/documents.service';
 
 @Injectable()
 export class AdvancesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly documents: DocumentsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly feedback: FeedbackService,
   ) {}
 
-  async create(thesisWorkId: string, dto: CreateAdvanceDto, studentUserId: string, fileUrl?: string, fileName?: string) {
+  async create(thesisWorkId: string, dto: CreateAdvanceDto, studentUserId: string, file?: Express.Multer.File) {
     // El estudiante solo puede enviar avances a su propio trabajo de grado.
     const work = await this.prisma.thesisWork.findUnique({
       where: { id: thesisWorkId },
@@ -27,6 +30,19 @@ export class AdvancesService {
     if (!work) throw new NotFoundException('Trabajo de grado no encontrado');
     if (work.student?.userId !== studentUserId) {
       throw new ForbiddenException('No puedes enviar avances a un trabajo que no es tuyo');
+    }
+
+    // El archivo se guarda antes de registrar el avance: si falla, no queda un avance sin su PDF.
+    let fileUrl: string | undefined;
+    let fileName: string | undefined;
+    if (file) {
+      if (file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+        throw new BadRequestException('El archivo no es un PDF válido');
+      }
+      // multer entrega el nombre en latin1; sin esto se dañan las tildes.
+      fileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+      fileUrl = `${thesisWorkId}/advance/${uuidv4()}.pdf`;
+      await this.documents.storeFile(fileUrl, file);
     }
 
     const lastAdvance = await this.prisma.advance.findFirst({
@@ -126,6 +142,18 @@ export class AdvancesService {
     });
     if (!advance) throw new NotFoundException('Avance no encontrado');
     return advance;
+  }
+
+  /** URL temporal del PDF. La pueden pedir los mismos que leen el avance. */
+  async getFileUrl(id: string, thesisWorkId: string, userId: string, role: UserRole) {
+    await this.assertAccess(thesisWorkId, userId, role, 'read');
+    const advance = await this.prisma.advance.findFirst({ where: { id, thesisWorkId }, select: { fileUrl: true } });
+    if (!advance) throw new NotFoundException('Avance no encontrado');
+    // Los avances antiguos solo guardaron el nombre ("uploads/…"): su archivo no existe.
+    if (!advance.fileUrl?.startsWith(`${thesisWorkId}/`)) {
+      throw new NotFoundException('El archivo de este avance no se guardó. El estudiante debe enviarlo de nuevo');
+    }
+    return this.documents.signedUrl(advance.fileUrl);
   }
 
   async review(id: string, thesisWorkId: string, dto: ReviewAdvanceDto, reviewerId: string, role: UserRole) {

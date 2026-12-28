@@ -174,6 +174,8 @@ export const advancesApi = {
     api.get(`/thesis-works/${thesisWorkId}/advances`).then((r) => r.data),
   get: (thesisWorkId: string, id: string) =>
     api.get(`/thesis-works/${thesisWorkId}/advances/${id}`).then((r) => r.data),
+  download: (thesisWorkId: string, id: string): Promise<{ url: string }> =>
+    api.get(`/thesis-works/${thesisWorkId}/advances/${id}/download`).then((r) => r.data),
   review: (thesisWorkId: string, id: string, data: any) =>
     api.patch(`/thesis-works/${thesisWorkId}/advances/${id}/review`, data).then((r) => r.data),
   addComment: (thesisWorkId: string, id: string, content: string, isPrivate = false) =>
