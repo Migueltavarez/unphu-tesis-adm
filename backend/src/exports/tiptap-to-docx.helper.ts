@@ -1,7 +1,8 @@
+import { embeddedImage } from './embedded-image';
 import {
   Document, Packer, Paragraph, TextRun, HeadingLevel,
   AlignmentType, Table, TableRow, TableCell, BorderStyle,
-  WidthType, ShadingType, convertInchesToTwip, ExternalHyperlink, IRunOptions, LevelFormat,
+  WidthType, ShadingType, convertInchesToTwip, ExternalHyperlink, IRunOptions, ImageRun, LevelFormat,
 } from 'docx';
 
 type TipTapNode = {
@@ -13,7 +14,7 @@ type TipTapNode = {
 };
 
 type Block = Paragraph | Table;
-type Inline = TextRun | ExternalHyperlink;
+type Inline = TextRun | ExternalHyperlink | ImageRun;
 
 /** Las listas numeradas usan una instancia propia para que cada una empiece en 1. */
 interface Context { lists: number }
@@ -26,7 +27,7 @@ const MAX_LIST_LEVEL = 8;
 function textRuns(node: TipTapNode, base: IRunOptions = {}): Inline[] {
   return (node.content ?? []).flatMap((child): Inline[] => {
     if (child.type === 'hardBreak') return [new TextRun({ break: 1 })];
-    if (child.type === 'image') return [new TextRun({ ...base, text: imageNote(child), italics: true })];
+    if (child.type === 'image') return [imageRun(child)];
     if (child.type !== 'text') return textRuns(child, base);
     const mark = (type: string) => child.marks?.find((m) => m.type === type);
     const link = mark('link')?.attrs?.href;
@@ -46,9 +47,25 @@ function textRuns(node: TipTapNode, base: IRunOptions = {}): Inline[] {
   });
 }
 
-/** El servidor no descarga direcciones ajenas: deja constancia de la imagen en vez de perderla en silencio. */
-const imageNote = (node: TipTapNode) =>
-  `[Imagen que debes insertar a mano: ${node.attrs?.alt || node.attrs?.title || (/^https?:/i.test(node.attrs?.src ?? '') ? node.attrs?.src : 'sin descripción')}]`;
+const MAX_WIDTH = 600; // ancho útil de la página, en píxeles
+const MAX_HEIGHT = 760;
+
+/** Las imágenes insertadas viajan en el contenido. Las enlazadas no se descargan: queda una nota para no perderlas en silencio. */
+function imageRun(node: TipTapNode): Inline {
+  const { src = '', alt, title } = node.attrs ?? {};
+  const image = embeddedImage(src);
+  if (!image) {
+    const name = alt || title || (/^https?:/i.test(src) ? src : 'sin descripción');
+    return new TextRun({ text: `[Imagen que debes insertar a mano: ${name}]`, italics: true });
+  }
+  const scale = Math.min(1, MAX_WIDTH / image.width, MAX_HEIGHT / image.height);
+  return new ImageRun({
+    type: image.type,
+    data: image.data,
+    transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
+    altText: { name: alt || 'Imagen', description: alt || '', title: title || '' },
+  });
+}
 
 /** Conserva formato, varios párrafos por punto y listas dentro de listas. */
 function listToDocx(list: TipTapNode, ctx: Context, level = 0): Block[] {
@@ -80,7 +97,7 @@ function nodeToDocx(node: TipTapNode, ctx: Context): Block[] {
     case 'paragraph':
       return [new Paragraph({ children: textRuns(node), spacing: { after: 120 }, alignment: ALIGN[node.attrs?.textAlign] ?? AlignmentType.JUSTIFIED })];
     case 'image':
-      return [new Paragraph({ children: [new TextRun({ text: imageNote(node), italics: true })], alignment: AlignmentType.CENTER, spacing: { after: 120 } })];
+      return [new Paragraph({ children: [imageRun(node)], alignment: AlignmentType.CENTER, spacing: { after: 120 } })];
     case 'blockquote':
       return (node.content ?? []).map((child) => new Paragraph({
         children: textRuns(child, { italics: true }),

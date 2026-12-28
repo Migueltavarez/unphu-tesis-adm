@@ -20,7 +20,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Avisos y mensajes | Completo | |
 | Agenda, reportes e indicadores | Completo | Excel con formato |
 | Repositorio público | Completo | |
-| Editor colaborativo | Ya existía; corregido | Imágenes en la exportación a Word |
+| Editor colaborativo | Ya existía; corregido y con imágenes | |
 | Despliegue con Docker | Parcial | Ejecutarlo: no se probó en esta rama |
 
 ## Qué se hizo
@@ -61,17 +61,18 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 
 ### 5. Editor
 - La exportación a Word mezclaba el orden de las subsecciones y perdía capítulos sin texto, formato de listas y enlaces.
+- El editor no permitía insertar imágenes propias. Ahora se añaden con un botón o pegándolas, se reducen si son grandes y salen en el Word. Viajan dentro del contenido, con un máximo de unos 4 MB por sección. Las enlazadas desde otra web no se descargan: en su lugar queda una nota.
 - Reordenar secciones fallaba siempre. Una sección devuelta no se podía reenviar sin editarla. Borrar una sección ya revisada eliminaba su historial.
 
 ## Pruebas
 
 | Comprobación | Resultado |
 |---|---|
-| Unitarias del backend | 64 de 64 |
+| Unitarias del backend | 65 de 65 |
 | Integración del backend, 9 suites | 274 de 274 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
-| Interfaz en Chromium (`frontend/e2e/`), 13 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones y la solicitud de una reunión |
+| Interfaz en Chromium (`frontend/e2e/`), 14 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones, la solicitud de una reunión y las imágenes del editor |
 
 No se probó: correo real, R2 real, Docker y navegadores distintos de Chromium.
 

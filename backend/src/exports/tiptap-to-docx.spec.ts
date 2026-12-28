@@ -29,7 +29,22 @@ describe('exportación a Word', () => {
     expect(new Set([...out.matchAll(/<w:ilvl w:val="0"\/><w:numId w:val="(\d+)"/g)].map((m) => m[1])).size).toBe(2);
   });
 
-  it('una imagen no desaparece en silencio y los enlaces peligrosos quedan como texto', async () => {
+  it('incluye las imágenes insertadas, reducidas al ancho de la página', async () => {
+    const png = Buffer.alloc(33);
+    png.writeUInt32BE(0x89504e47, 0);
+    png.writeUInt32BE(1200, 16);
+    png.writeUInt32BE(600, 20);
+    const jpeg = Buffer.from('ffd8ffe000040000ffc0001108012c019003', 'hex'); // 400 × 300
+    const image = (type: string, data: Buffer) => ({ type: 'image', attrs: { src: `data:image/${type};base64,${data.toString('base64')}` } });
+    const out = await xml([{ title: 'S', content: { type: 'doc', content: [
+      image('png', png), image('jpeg', jpeg), image('png', Buffer.from('no es una imagen')),
+    ] } }]);
+    const EMU = 9525;
+    expect([...out.matchAll(/<wp:extent cx="(\d+)" cy="(\d+)"/g)].map((m) => [+m[1] / EMU, +m[2] / EMU])).toEqual([[600, 300], [400, 300]]);
+    expect(out).toContain('Imagen que debes insertar a mano');
+  });
+
+  it('una imagen enlazada no desaparece en silencio y los enlaces peligrosos quedan como texto', async () => {
     const out = await xml([{ title: 'S', content: { type: 'doc', content: [
       { type: 'image', attrs: { alt: 'Mapa' } }, p('clic', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]),
       { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell' }] }] },

@@ -2,7 +2,9 @@
 // v2
 import { useEffect, useRef, useCallback, useState } from 'react';
 import Cookies from 'js-cookie';
+import toast from 'react-hot-toast';
 import { freshToken } from '@/lib/api';
+import { imageForEditor, MAX_SECTION_CHARS } from '@/lib/editorImage';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -13,11 +15,11 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
-import { createDocument } from '@tiptap/react';
+import { createDocument, type Editor } from '@tiptap/react';
 import {
   Bold, Italic, Code, Heading1, Heading2, Heading3,
   List, ListOrdered, Quote, Minus, Table as TableIcon,
-  Link as LinkIcon, Undo, Redo, Save, Users,
+  Image as ImageIcon, Link as LinkIcon, Undo, Redo, Save, Users,
 } from 'lucide-react';
 
 interface CollaborationUser {
@@ -46,6 +48,19 @@ function userColor(seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = seed.charCodeAt(i) + ((hash << 5) - hash);
   return colors[Math.abs(hash) % colors.length];
+}
+
+async function insertImage(editor: Editor, file: File) {
+  try {
+    const src = await imageForEditor(file);
+    if (JSON.stringify(editor.getJSON()).length + src.length > MAX_SECTION_CHARS) {
+      toast.error('Esta sección ya tiene demasiadas imágenes. Reparte el contenido en subsecciones');
+      return;
+    }
+    editor.chain().focus().setImage({ src, alt: file.name.replace(/\.\w+$/, '') }).run();
+  } catch {
+    toast.error('No se pudo leer la imagen. Usa un archivo PNG o JPG');
+  }
 }
 
 export default function BlockEditor({
@@ -139,12 +154,24 @@ export default function BlockEditor({
     TableRow,
     TableCell,
     TableHeader,
-    Image,
+    Image.configure({ allowBase64: true }),
     Link.configure({ openOnClick: false, linkOnPaste: true }),
   ];
 
+  const editorRef = useRef<Editor | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+
   const editor = useEditor({
     extensions,
+    editorProps: {
+      // Una captura pegada es un archivo. Lo copiado de Word trae además texto y sigue su curso normal.
+      handlePaste: (_view, event) => {
+        const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+        if (!file || !editorRef.current || event.clipboardData?.getData('text/plain')) return false;
+        insertImage(editorRef.current, file);
+        return true;
+      },
+    },
     content: content ?? { type: 'doc', content: [] },
     editable: !readOnly,
     onUpdate: ({ editor }) => {
@@ -158,6 +185,8 @@ export default function BlockEditor({
       }
     },
   });
+
+  editorRef.current = editor;
 
   // Aplica el contenido del servidor, salvo que haya texto sin guardar.
   useEffect(() => {
@@ -204,6 +233,11 @@ export default function BlockEditor({
           <button onClick={() => editor.chain().focus().toggleCode().run()} className={editor.isActive('code') ? 'active' : ''} title="Código"><Code className="w-3.5 h-3.5" /></button>
           <div className="sep" />
           <button onClick={insertTable} title="Insertar tabla"><TableIcon className="w-3.5 h-3.5" /></button>
+          <button onClick={() => imageInput.current?.click()} title="Insertar imagen"><ImageIcon className="w-3.5 h-3.5" /></button>
+          <input
+            ref={imageInput} type="file" accept="image/*" hidden aria-label="Imagen"
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) insertImage(editor, file); }}
+          />
           <button onClick={setLink} className={editor.isActive('link') ? 'active' : ''} title="Enlace"><LinkIcon className="w-3.5 h-3.5" /></button>
           <button onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Separador"><Minus className="w-3.5 h-3.5" /></button>
           <div className="sep" />
@@ -290,6 +324,8 @@ export default function BlockEditor({
         .editor-content .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
         .editor-content .ProseMirror table td, .editor-content .ProseMirror table th { border: 1px solid #d1d5db; padding: 6px 10px; min-width: 60px; }
         .editor-content .ProseMirror table th { background: #f3f4f6; font-weight: 600; }
+        .editor-content .ProseMirror img { max-width: 100%; height: auto; margin: 0.75rem auto; display: block; }
+        .editor-content .ProseMirror img.ProseMirror-selectednode { outline: 2px solid #2563eb; }
         .editor-content .ProseMirror a { color: #2563eb; text-decoration: underline; }
       `}</style>
     </div>

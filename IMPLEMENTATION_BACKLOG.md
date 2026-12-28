@@ -4,7 +4,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## Siguiente tarea
 
-**P2.6: imágenes en la exportación a Word.** Hoy queda una nota en su lugar. Revisar `tiptap-to-docx.helper.ts` y cómo guarda el editor las imágenes.
+**P2.4: unir los paneles de pagos** de Coordinación y Administración, que repiten código.
 
 ## Decisiones que no puede tomar el desarrollo
 
@@ -31,7 +31,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 3. ~~Horario del asesor y solicitud de reuniones.~~ Hecho. Queda avisar si dos reuniones del mismo asesor coinciden.
 4. Unir los paneles de pagos de Coordinación y Administración, que repiten código.
 5. ~~Paginación en usuarios y estudiantes.~~ Hecho.
-6. Incluir en la exportación a Word las imágenes del documento. Hoy queda una nota en su lugar.
+6. ~~Imágenes en el editor y en la exportación a Word.~~ Hecho.
 7. Exportación de los reportes a Excel con formato. Hoy hay CSV e impresión a PDF.
 
 ## P3: más adelante
