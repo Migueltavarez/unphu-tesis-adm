@@ -23,6 +23,7 @@ import {
   SubmitProposalDto,
 } from './dto/thesis-work.dto';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -33,6 +34,7 @@ export class ThesisWorksController {
   constructor(
     private readonly thesisWorksService: ThesisWorksService,
     private readonly prisma: PrismaService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   @Post()
@@ -116,13 +118,13 @@ export class ThesisWorksController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar datos del trabajo de grado' })
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateThesisWorkDto,
-    @CurrentUser('id') userId: string,
-    @CurrentUser('role') role: UserRole,
+    @CurrentUser() user: AccessUser,
   ) {
-    return this.thesisWorksService.update(id, dto, userId, role);
+    await this.access.assertThesis(id, user, 'review');
+    return this.thesisWorksService.update(id, dto, user.id, user.role);
   }
 
   @Patch(':id/status')

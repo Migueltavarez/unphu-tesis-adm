@@ -93,3 +93,9 @@ export function formatFileSize(bytes: number): string {
 export function getInitials(firstName: string, lastName: string) {
   return `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase();
 }
+
+/** Mensaje de error de la API; el backend puede devolver un texto o una lista. */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  const message = (error as any)?.response?.data?.message;
+  return (Array.isArray(message) ? message.join('. ') : message) || fallback;
+}

@@ -309,6 +309,7 @@ export interface Presentation {
   location?: string;
   virtualLink?: string;
   juryMembers: string[];
+  jurors?: { userId: string }[];
   completed: boolean;
   completedAt?: string;
   grades?: Grade[];

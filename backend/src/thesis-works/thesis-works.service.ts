@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { JUROR_ROLES, ThesisAccessService } from '../common/access/thesis-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateThesisWorkDto,
@@ -49,13 +50,21 @@ const ALLOWED_STATUS_TRANSITIONS: Partial<Record<ThesisStatus, ThesisStatus[]>> 
   [ThesisStatus.APPROVED]: [ThesisStatus.PUBLISHED],
 };
 
+// Estados que cada rol puede fijar por sí mismo, los mismos que ofrece su panel.
+// Coordinación conserva todas las transiciones de arriba y ADMIN no tiene límite.
+const ROLE_TARGET_STATUSES: Partial<Record<UserRole, ThesisStatus[]>> = {
+  [UserRole.ADVISOR]: [ThesisStatus.WORK_STARTED, ThesisStatus.IN_DEVELOPMENT, ThesisStatus.WORK_COMPLETED],
+  [UserRole.DIRECTOR]: [ThesisStatus.DRAFT_APPROVED, ThesisStatus.DRAFT_IN_PROGRESS],
+  [UserRole.REGISTRO]: [ThesisStatus.REGISTERED],
+};
+
 const THESIS_INCLUDE = {
   student: { include: { user: { select: { firstName: true, lastName: true, email: true } }, career: true } },
   advisor: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
   career: true,
   payment: true,
   draft: true,
-  presentation: true,
+  presentation: { include: { jurors: { select: { userId: true } } } },
   grades: true,
   _count: { select: { advances: true, documents: true } },
 };
@@ -68,6 +77,7 @@ export class ThesisWorksService {
     private readonly risk: RiskService,
     private readonly milestones: MilestonesService,
     private readonly audit: AuditService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   /** Trabajos activos del asesor (para respetar su carga máxima). */
@@ -154,11 +164,12 @@ export class ThesisWorksService {
     }
 
     if (userRole === UserRole.STUDENT) {
-      const student = await this.prisma.student.findFirst({ where: { userId } });
-      if (student) where.studentId = student.id;
+      // Por la relación, no por el perfil: quien aún no tiene perfil no ve ninguno.
+      where.student = { userId };
     } else if (userRole === UserRole.ADVISOR) {
-      const advisor = await this.prisma.advisor.findFirst({ where: { userId } });
-      if (advisor) where.advisorId = advisor.id;
+      where.advisor = { userId };
+    } else if (JUROR_ROLES.includes(userRole)) {
+      where.presentation = { jurors: { some: { userId } } };
     }
 
     const [data, total] = await Promise.all([
@@ -201,6 +212,7 @@ export class ThesisWorksService {
 
     if (!thesisWork) throw new NotFoundException('Trabajo de grado no encontrado');
     this.checkAccess(thesisWork, userId, userRole);
+    await this.access.assertIfJuror(id, userId, userRole);
     return this.risk.attachOne(thesisWork);
   }
 
@@ -226,6 +238,11 @@ export class ThesisWorksService {
     // registro, admin) son staff institucional que actúa sobre cualquier trabajo.
     if (changedByRole === UserRole.ADVISOR && thesisWork.advisor?.userId !== changedById) {
       throw new ForbiddenException('No tienes acceso a este trabajo de grado');
+    }
+
+    const roleTargets = ROLE_TARGET_STATUSES[changedByRole];
+    if (roleTargets && !roleTargets.includes(dto.status)) {
+      throw new ForbiddenException(`Tu rol no puede pasar un trabajo a "${dto.status}"`);
     }
 
     if (changedByRole !== UserRole.ADMIN && oldStatus !== dto.status) {
@@ -351,6 +368,7 @@ export class ThesisWorksService {
   async advisorHistory(id: string, userId: string, role: UserRole) {
     const work = await this.findOneRaw(id);
     this.checkAccess(work, userId, role);
+    await this.access.assertIfJuror(id, userId, role);
     const person = { select: { user: { select: { firstName: true, lastName: true } } } };
     return this.prisma.advisorChange.findMany({
       where: { thesisWorkId: id },

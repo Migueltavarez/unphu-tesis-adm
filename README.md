@@ -137,14 +137,15 @@ La aplicación queda disponible en `http://localhost` (Nginx enruta `/api/*` al 
 
 ## Pruebas
 
-El backend incluye una suite E2E completa (168 tests) que valida autenticación, flujo de tesis, pagos, presentaciones, repositorio público y casos límite de seguridad.
+El backend incluye pruebas unitarias de las reglas de negocio y una suite E2E que valida autenticación, flujo de tesis, pagos, presentaciones, retroalimentación, prórrogas, repositorio público y casos límite de seguridad.
 
 ```bash
 cd backend
-npx jest --config test/jest-e2e.json --runInBand
+npm test           # unitarias, sin base de datos
+npm run test:e2e   # E2E
 ```
 
-Requiere una base de datos PostgreSQL accesible vía `DATABASE_URL` (los tests operan contra datos reales y limpian su propio estado).
+Las E2E requieren una base de datos PostgreSQL migrada y con los datos semilla, accesible vía `DATABASE_URL` (operan contra datos reales y limpian su propio estado). El CI corre ambas en cada push a `master` y en cada pull request, con una base temporal.
 
 ## Estructura del repositorio
 

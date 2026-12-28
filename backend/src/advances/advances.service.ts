@@ -8,6 +8,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAdvanceDto, CreateAdvanceCommentDto, ReviewAdvanceDto } from './dto/advance.dto';
 import { AdvanceStatus, FeedbackSeverity, ThesisStatus, UserRole } from '@prisma/client';
+import { ThesisAccessService } from '../common/access/thesis-access.service';
 import { FeedbackService } from '../feedback/feedback.service';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class AdvancesService {
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
     private readonly feedback: FeedbackService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   async create(thesisWorkId: string, dto: CreateAdvanceDto, studentUserId: string, fileUrl?: string, fileName?: string) {
@@ -80,6 +82,7 @@ export class AdvancesService {
       throw new ForbiddenException('Solo el asesor asignado o Coordinación pueden revisar este avance');
     }
     const isOwner = role === UserRole.STUDENT && work.student?.userId === userId;
+    await this.access.assertIfJuror(thesisWorkId, userId, role);
     if (isOwner || isAdvisor || AdvancesService.READ_STAFF.includes(role)) return work;
     throw new ForbiddenException('No tienes acceso a este trabajo');
   }

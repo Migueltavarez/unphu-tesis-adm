@@ -9,16 +9,18 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional } from 'class-validator';
+import { IsString, IsNumber, IsPositive, IsOptional } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentStatus, UserRole } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 class SetAmountDto {
   @ApiProperty({ example: 5000, description: 'Monto a pagar (RD$)' })
   @IsNumber()
+  @IsPositive({ message: 'El monto debe ser mayor que cero' })
   amount: number;
 
   @ApiPropertyOptional()
@@ -44,7 +46,10 @@ class RejectPaymentDto {
 @ApiBearerAuth('JWT')
 @Controller('thesis-works/:thesisWorkId/payment')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly access: ThesisAccessService,
+  ) {}
 
   @Patch('set-amount')
   @Roles(UserRole.COBROS, UserRole.ADMIN)
@@ -81,7 +86,8 @@ export class PaymentsController {
 
   @Get()
   @ApiOperation({ summary: 'Ver estado del pago de un trabajo' })
-  findByThesis(@Param('thesisWorkId') thesisWorkId: string) {
+  async findByThesis(@Param('thesisWorkId') thesisWorkId: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertThesis(thesisWorkId, user, 'record');
     return this.paymentsService.findByThesis(thesisWorkId);
   }
 }

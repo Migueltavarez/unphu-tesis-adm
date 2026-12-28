@@ -1,6 +1,7 @@
 'use client';
 // v2
 import { useEffect, useRef, useCallback, useState } from 'react';
+import Cookies from 'js-cookie';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -61,7 +62,7 @@ export default function BlockEditor({
 
   // Lazily initialise Yjs only when blockId is provided (avoids SSR issues)
   useEffect(() => {
-    if (!blockId || typeof window === 'undefined') return;
+    if (!blockId || typeof window === 'undefined' || !Cookies.get('accessToken')) return;
 
     let cancelled = false;
 
@@ -73,7 +74,10 @@ export default function BlockEditor({
 
       const ydoc = new Doc();
       const collabUrl = process.env.NEXT_PUBLIC_COLLAB_URL || 'ws://localhost:3002';
-      const provider = new WebsocketProvider(collabUrl, `block-${blockId}`, ydoc);
+      // El token viaja como subprotocolo, no en la URL, para que no quede en los logs.
+      const provider = new WebsocketProvider(collabUrl, `block-${blockId}`, ydoc, {
+        protocols: ['unphu-collab', Cookies.get('accessToken') ?? ''],
+      });
 
       ydocRef.current = ydoc;
       providerRef.current = provider;

@@ -209,6 +209,7 @@ model User {
   advanceComments AdvanceComment[]
   templates       DocumentTemplate[]
   feedbackItems   FeedbackItem[]     @relation("FeedbackAuthor")
+  juryDuties      PresentationJuror[]
 
   @@map("users")
 }
@@ -598,7 +599,7 @@ model Presentation {
   scheduledAt  DateTime
   location     String?
   virtualLink  String?
-  juryMembers  String[]
+  juryMembers  String[] // nombres para mostrar; quién puede calificar lo define `jurors`
   notes        String?
   completed    Boolean   @default(false)
   completedAt  DateTime?
@@ -607,8 +608,24 @@ model Presentation {
 
   thesisWork ThesisWork @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
   grades     Grade[]
+  jurors     PresentationJuror[]
 
   @@map("presentations")
+}
+
+// Jurado asignado a una presentación. Solo estas cuentas pueden calificar.
+model PresentationJuror {
+  id             String   @id @default(uuid())
+  presentationId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  presentation Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@unique([presentationId, userId])
+  @@index([userId])
+  @@map("presentation_jurors")
 }
 
 // ─── Calificación ────────────────────────────────────────────
