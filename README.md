@@ -145,6 +145,7 @@ El backend incluye pruebas unitarias de las reglas de negocio y una suite E2E qu
 cd backend
 npm test           # unitarias, sin base de datos
 npm run test:e2e   # E2E
+npm run e2e        # Interfaz completa, desde frontend/ y con una base desechable
 npm run lint       # ESLint, también en frontend/
 ```
 

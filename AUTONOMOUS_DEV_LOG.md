@@ -64,12 +64,16 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Integración del backend, 8 suites | 259 de 259 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
-| Recorrido completo en Chromium, 22 pasos con 6 roles | Correcto |
-| Páginas de 9 roles en escritorio y a 375 px | Sin errores de consola ni de red |
+| Interfaz en Chromium (`frontend/e2e/`), 10 pruebas | Correctas: una tesis del pago a la publicación con 6 roles y el menú de 9 roles a 375 px |
 
 No se probó: correo real, R2 real, Docker y navegadores distintos de Chromium.
 
-Para repetir las de integración hace falta una base migrada y con los datos semilla: `cd backend && npm run test:e2e`.
+Las dos usan una base migrada y con los datos semilla, y la modifican: usa una desechable.
+
+```bash
+cd backend && npm run test:e2e
+cd frontend && npm run e2e     # con ambos proyectos compilados
+```
 
 ## Problemas encontrados y corregidos en el camino
 - Las suites de integración dejaban datos que hacían fallar a las siguientes. En local, cada una usa su propia copia de la base.
@@ -90,4 +94,4 @@ Para repetir las de integración hace falta una base migrada y con los datos sem
 - El título de la tesis dice "Facultad de Ingeniería" y el sitio de la universidad "Facultad de Ciencias y Tecnología". La portada exportada a Word usa ahora el nombre de la carrera.
 
 ## Dónde retomar
-Todo está subido. La siguiente tarea es P1.1 del backlog.
+Todo está subido. La siguiente tarea está al principio del backlog.

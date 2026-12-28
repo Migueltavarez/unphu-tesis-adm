@@ -4,7 +4,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## Siguiente tarea
 
-**P1.1: prueba de la interfaz dentro del CI.** El recorrido completo de una tesis ya se ejecutó en un navegador, pero con un script temporal. Pasarlo a `frontend/e2e/` con `@playwright/test`, levantar la API con la base de pruebas y ejecutarlo en un trabajo nuevo del CI. Pasos que cubre: recibo, Caja, reunión, anteproyecto devuelto y aprobado, asesor, avance, trabajo final, defensa, nota, autorización, publicación y descarga.
+**P1.6: reducir la vida del token de acceso.** Hoy dura 7 días y vive en una cookie legible por la página. La interfaz ya lo renueva sola con el token de renovación, así que basta bajarlo a unos minutos y comprobar que el editor en vivo y los avisos sobreviven a una renovación.
 
 ## Decisiones que no puede tomar el desarrollo
 
@@ -17,12 +17,12 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## P1: antes de usarla con personas reales
 
-1. Prueba de la interfaz en el CI (arriba).
+1. ~~Prueba de la interfaz en el CI.~~ Hecho: `frontend/e2e/`.
 2. Prueba con SMTP y R2 reales. Solo se han probado con simulaciones, sin credenciales.
 3. Levantar el `docker-compose.yml` completo. Los cambios de esta rama en Docker no se han ejecutado porque el entorno no tiene Docker.
 4. Copia de seguridad y restauración de la base y de `UPLOAD_DIR`, con una restauración de prueba.
 5. Cambiar las cuentas de ejemplo por cuentas reales.
-6. Reducir la vida del token de acceso (hoy 7 días). La sesión ya se renueva sola y se puede revocar.
+6. Reducir la vida del token de acceso (arriba).
 
 ## P2: mejora importante
 
