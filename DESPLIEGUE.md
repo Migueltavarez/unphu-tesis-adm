@@ -30,7 +30,7 @@ La plataforma corre en su propia red de Docker y no publica puertos. Traefik, qu
    EOF
    ```
 
-   `TRAEFIK_ENTRYPOINT` y `TRAEFIK_CERTRESOLVER` son los mismos que usan las demás aplicaciones del servidor (`docker inspect` de cualquiera de ellas muestra sus etiquetas). `COMPOSE_FILE` hace que todos los comandos, incluidos los de respaldo, usen la configuración correcta.
+   `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` y `TRAEFIK_ENTRYPOINT_HTTP` (por defecto `web`, para redirigir a HTTPS) son los mismos que usan las demás aplicaciones del servidor (`docker inspect` de cualquiera de ellas muestra sus etiquetas). `COMPOSE_FILE` hace que todos los comandos, incluidos los de respaldo, usen la configuración correcta.
 
 4. Construye e inicia:
 
