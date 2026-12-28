@@ -3,13 +3,17 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { PresentationsService, SchedulePresentationDto, RecordGradeDto } from './presentations.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 @ApiTags('presentations')
 @ApiBearerAuth('JWT')
 @Controller('thesis-works/:thesisWorkId/presentation')
 export class PresentationsController {
-  constructor(private readonly service: PresentationsService) {}
+  constructor(
+    private readonly service: PresentationsService,
+    private readonly access: ThesisAccessService,
+  ) {}
 
   @Post('schedule')
   @Roles(UserRole.COORDINATOR, UserRole.ADMIN)
@@ -45,13 +49,15 @@ export class PresentationsController {
 
   @Get('grades')
   @ApiOperation({ summary: 'Ver calificaciones registradas' })
-  getGrades(@Param('thesisWorkId') id: string) {
+  async getGrades(@Param('thesisWorkId') id: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertThesis(id, user, 'record');
     return this.service.getGrades(id);
   }
 
   @Get()
   @ApiOperation({ summary: 'Ver presentación y acta' })
-  findByThesis(@Param('thesisWorkId') id: string) {
+  async findByThesis(@Param('thesisWorkId') id: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertThesis(id, user, 'record');
     return this.service.findByThesis(id);
   }
 }

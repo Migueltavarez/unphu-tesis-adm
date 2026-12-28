@@ -14,6 +14,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentStatus, UserRole } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 class SetAmountDto {
@@ -44,7 +45,10 @@ class RejectPaymentDto {
 @ApiBearerAuth('JWT')
 @Controller('thesis-works/:thesisWorkId/payment')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly access: ThesisAccessService,
+  ) {}
 
   @Patch('set-amount')
   @Roles(UserRole.COBROS, UserRole.ADMIN)
@@ -81,7 +85,8 @@ export class PaymentsController {
 
   @Get()
   @ApiOperation({ summary: 'Ver estado del pago de un trabajo' })
-  findByThesis(@Param('thesisWorkId') thesisWorkId: string) {
+  async findByThesis(@Param('thesisWorkId') thesisWorkId: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertThesis(thesisWorkId, user, 'record');
     return this.paymentsService.findByThesis(thesisWorkId);
   }
 }

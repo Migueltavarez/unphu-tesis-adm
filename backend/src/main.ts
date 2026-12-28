@@ -3,6 +3,8 @@ import { ValidationPipe, VersioningType, VERSION_NEUTRAL } from '@nestjs/common'
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
+import { PrismaService } from './prisma/prisma.service';
+import { ThesisAccessService } from './common/access/thesis-access.service';
 import { startCollaborationServer } from './collaboration/collaboration.server';
 
 async function bootstrap() {
@@ -85,7 +87,11 @@ async function bootstrap() {
 
   // Collaboration WebSocket server (Yjs CRDT)
   const collabPort = configService.get<number>('COLLAB_PORT', 3002);
-  startCollaborationServer(collabPort);
+  startCollaborationServer(collabPort, {
+    jwtSecret: configService.get<string>('JWT_SECRET'),
+    prisma: app.get(PrismaService),
+    access: app.get(ThesisAccessService),
+  });
   console.log(`🤝 Collaboration server en: ws://localhost:${collabPort}`);
 }
 
