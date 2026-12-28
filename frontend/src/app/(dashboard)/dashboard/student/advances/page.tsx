@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import AdvanceFileButton from '@/components/ui/AdvanceFileButton';
 import FeedbackChecklist from '@/components/ui/FeedbackChecklist';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -161,9 +162,9 @@ export default function AdvancesPage() {
                   <div className="px-5 pb-5 border-t border-gray-100 pt-4">
                     <p className="text-sm text-gray-600 mb-4">{adv.description}</p>
                     {adv.fileName && (
-                      <a href={adv.fileUrl} className="inline-flex items-center gap-2 text-sm text-unphu-600 hover:underline mb-4">
-                        📄 {adv.fileName}
-                      </a>
+                      <div className="mb-4">
+                        <AdvanceFileButton workId={activeWork!.id} advanceId={adv.id} fileName={adv.fileName} />
+                      </div>
                     )}
                     {adv.comments && adv.comments.length > 0 && (
                       <div className="mt-4 space-y-3">
