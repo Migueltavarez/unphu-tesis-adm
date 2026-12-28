@@ -16,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:3000',
     actionTimeout: 10_000,
+    navigationTimeout: 15_000,
     viewport: { width: 1280, height: 900 },
     locale: 'es-DO',
     timezoneId: 'America/Santo_Domingo',

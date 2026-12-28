@@ -2,6 +2,7 @@
 // v2
 import { useEffect, useRef, useCallback, useState } from 'react';
 import Cookies from 'js-cookie';
+import { freshToken } from '@/lib/api';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -76,13 +77,18 @@ export default function BlockEditor({
       const { Doc } = await import('yjs');
       const { WebsocketProvider } = await import('y-websocket');
 
-      if (cancelled) return;
+      const token = await freshToken().catch(() => '');
+      if (cancelled || !token) return;
 
       const ydoc = new Doc();
       const collabUrl = process.env.NEXT_PUBLIC_COLLAB_URL || 'ws://localhost:3002';
       // El token viaja como subprotocolo, no en la URL, para que no quede en los logs.
       const provider = new WebsocketProvider(collabUrl, `block-${blockId}`, ydoc, {
-        protocols: ['unphu-collab', Cookies.get('accessToken') ?? ''],
+        protocols: ['unphu-collab', token],
+      });
+      // Si la conexión se cae, el siguiente intento lleva un token vigente.
+      provider.on('connection-close', () => {
+        freshToken().then((t) => { provider.protocols = ['unphu-collab', t]; }).catch(() => {});
       });
 
       ydocRef.current = ydoc;

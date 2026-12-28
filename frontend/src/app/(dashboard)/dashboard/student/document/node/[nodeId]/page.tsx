@@ -3,7 +3,7 @@ import { useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { documentNodesApi } from '@/lib/api';
+import { freshToken, documentNodesApi } from '@/lib/api';
 import { SaveState, useSectionAutosave } from '@/hooks/useSectionAutosave';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate } from '@/lib/utils';
@@ -105,9 +105,9 @@ export default function NodeEditorPage() {
     setAiLoading(true);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-    const token = document.cookie.match(/accessToken=([^;]+)/)?.[1] ?? '';
 
     try {
+      const token = await freshToken();
       const res = await fetch(`${API_URL}/document-nodes/${nodeId}/ai/${action}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

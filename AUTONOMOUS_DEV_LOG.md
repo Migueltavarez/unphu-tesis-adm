@@ -36,6 +36,8 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 - Cambiar o recuperar la contraseña cierra las demás sesiones. Los enlaces son de un solo uso y se guardan con huella.
 - El límite de intentos estaba declarado pero no se aplicaba. Ahora actúa por cuenta o por IP y correo.
 - Errores de base de datos traducidos, cabeceras de seguridad, CSV protegido contra fórmulas y contenedores sin root.
+- El token de acceso dura 30 minutos en vez de 7 días y se renueva solo. Con tokens de 4 segundos, el recorrido completo y el editor en vivo siguieron funcionando.
+- Los avisos en vivo se vuelven a conectar cuando el servidor se reinicia; antes quedaban cortados hasta recargar.
 - La redirección tras iniciar sesión solo acepta rutas propias.
 - Una vez validada la elegibilidad, el estudiante ya no cambia su matrícula, carrera, créditos ni índice.
 - Actualizados Next 15.5, nodemailer, multer y tiptap.
@@ -64,7 +66,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Integración del backend, 8 suites | 259 de 259 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
-| Interfaz en Chromium (`frontend/e2e/`), 10 pruebas | Correctas: una tesis del pago a la publicación con 6 roles y el menú de 9 roles a 375 px |
+| Interfaz en Chromium (`frontend/e2e/`), 12 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px y las sesiones |
 
 No se probó: correo real, R2 real, Docker y navegadores distintos de Chromium.
 

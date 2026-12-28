@@ -19,6 +19,7 @@ api.interceptors.request.use((config) => {
 // navegador descartaría la cookie y nadie podría entrar.
 const cookieOptions = () => ({ sameSite: 'strict' as const, secure: window.location.protocol === 'https:' });
 
+// La cookie dura más que el token: pasados 7 días sin entrar hay que iniciar sesión.
 export function saveSession(tokens: { accessToken: string; refreshToken?: string }) {
   Cookies.set('accessToken', tokens.accessToken, { ...cookieOptions(), expires: 7 });
   if (tokens.refreshToken) Cookies.set('refreshToken', tokens.refreshToken, { ...cookieOptions(), expires: 30 });
@@ -37,6 +38,19 @@ function renewSession(): Promise<string> {
     .then(({ data }) => { saveSession(data); return data.accessToken as string; })
     .finally(() => { refreshing = null; });
   return refreshing;
+}
+
+/**
+ * Token vigente para lo que no pasa por axios (avisos, edición en vivo, asistente).
+ * Lo renueva si vence en menos de 30 segundos.
+ */
+export async function freshToken(): Promise<string> {
+  const token = Cookies.get('accessToken') ?? '';
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (exp * 1000 > Date.now() + 30_000) return token;
+  } catch { /* ilegible: se renueva */ }
+  return renewSession();
 }
 
 api.interceptors.response.use(

@@ -4,7 +4,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 ## Siguiente tarea
 
-**P1.6: reducir la vida del token de acceso.** Hoy dura 7 días y vive en una cookie legible por la página. La interfaz ya lo renueva sola con el token de renovación, así que basta bajarlo a unos minutos y comprobar que el editor en vivo y los avisos sobreviven a una renovación.
+**P2.3: disponibilidad del asesor y propuesta de horarios.** El asesor publica franjas y el estudiante pide una; la reunión nace de esa solicitud. Incluir que Dirección pueda crear reuniones. Antes de construirlo, revisar el módulo de reuniones y la agenda (`backend/src/insights/`).
 
 ## Decisiones que no puede tomar el desarrollo
 
@@ -20,9 +20,9 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 1. ~~Prueba de la interfaz en el CI.~~ Hecho: `frontend/e2e/`.
 2. Prueba con SMTP y R2 reales. Solo se han probado con simulaciones, sin credenciales.
 3. Levantar el `docker-compose.yml` completo. Los cambios de esta rama en Docker no se han ejecutado porque el entorno no tiene Docker.
-4. Copia de seguridad y restauración de la base y de `UPLOAD_DIR`, con una restauración de prueba.
+4. Programar `scripts/respaldo.sh` en el servidor y hacer una restauración de prueba allí. Los comandos se probaron con una base local, no con Docker.
 5. Cambiar las cuentas de ejemplo por cuentas reales.
-6. Reducir la vida del token de acceso (arriba).
+6. ~~Reducir la vida del token de acceso.~~ Hecho: 30 minutos, con renovación automática.
 
 ## P2: mejora importante
 

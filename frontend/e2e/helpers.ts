@@ -11,6 +11,7 @@ export const ACCOUNTS = {
   caja: ['caja@unphu.edu.do', 'Caja@UNPHU2024'],
   jurado: ['jurado1@unphu.edu.do', 'Jurado@UNPHU2024'],
   ana: ['ana.martinez@estudiante.unphu.edu.do', 'Estudiante@2024'],
+  luis: ['luis.santos@estudiante.unphu.edu.do', 'Estudiante@2024'],
   pedro: ['pedro.diaz@estudiante.unphu.edu.do', 'Estudiante@2024'],
 } as const;
 
