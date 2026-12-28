@@ -2,17 +2,21 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentsApi } from '@/lib/api';
+import Pagination from '@/components/ui/Pagination';
 import { CheckCircle, XCircle, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function RegistroStudentsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [eligible, setEligible] = useState('');
+  const [page, setPage] = useState(1);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const { data, isLoading } = useQuery({
-    queryKey: ['students-all', search],
-    queryFn: () => studentsApi.list({ search: search || undefined }),
+    queryKey: ['students-all', search, eligible, page],
+    queryFn: () => studentsApi.list({ search, eligible, page }),
+    placeholderData: (previous: any) => previous,
   });
 
   const eligibilityMutation = useMutation({
@@ -25,7 +29,7 @@ export default function RegistroStudentsPage() {
     onError: () => toast.error('Error al actualizar la elegibilidad'),
   });
 
-  const students = data?.data ?? data ?? [];
+  const students = data?.data ?? [];
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -34,8 +38,15 @@ export default function RegistroStudentsPage() {
         <p className="text-gray-500 text-sm mt-1">Validar la aptitud académica para optar al trabajo de grado</p>
       </div>
 
-      <input value={search} onChange={(e) => setSearch(e.target.value)}
-        placeholder="Buscar por nombre o matrícula..." className="input w-full" />
+      <div className="flex flex-wrap gap-3">
+        <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          aria-label="Buscar" placeholder="Buscar por nombre o matrícula..." className="input flex-1 min-w-[200px]" />
+        <select aria-label="Elegibilidad" value={eligible} onChange={(e) => { setEligible(e.target.value); setPage(1); }} className="input w-auto">
+          <option value="">Todos</option>
+          <option value="false">Pendientes de validación</option>
+          <option value="true">Elegibles</option>
+        </select>
+      </div>
 
       {isLoading ? (
         <div className="flex justify-center py-16">
@@ -44,7 +55,7 @@ export default function RegistroStudentsPage() {
       ) : students.length === 0 ? (
         <div className="card p-12 text-center text-gray-400">
           <UserCheck className="w-12 h-12 mx-auto mb-3 text-gray-200" />
-          <p className="text-sm">No hay estudiantes registrados</p>
+          <p className="text-sm">No hay estudiantes con estos filtros</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -90,6 +101,7 @@ export default function RegistroStudentsPage() {
           ))}
         </div>
       )}
+      <Pagination page={page} pages={data?.totalPages ?? 1} onChange={setPage} />
     </div>
   );
 }

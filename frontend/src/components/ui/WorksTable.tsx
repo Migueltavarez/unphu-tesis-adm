@@ -10,6 +10,7 @@ import { apiErrorMessage, cn, formatDate, STATUS_LABELS, workHref } from '@/lib/
 import { ThesisStatus, Transition } from '@/types';
 import { useAuthStore } from '@/store/auth.store';
 import Modal from './Modal';
+import Pagination from './Pagination';
 import RiskBadge, { RISK_META, RISK_ORDER } from './RiskBadge';
 import { Empty, LoadError, Loading } from './States';
 import StatusBadge from './StatusBadge';
@@ -167,15 +168,7 @@ function Works({ title }: { title: string }) {
             </table>
           </div>
         )}
-        {pages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-sm text-gray-600">Página {page} de {pages}</p>
-            <div className="flex gap-2">
-              <button onClick={() => setPage(page - 1)} disabled={page === 1} className="btn-secondary text-sm py-1 disabled:opacity-50">Anterior</button>
-              <button onClick={() => setPage(page + 1)} disabled={page >= pages} className="btn-secondary text-sm py-1 disabled:opacity-50">Siguiente</button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} pages={pages} onChange={setPage} />
       </div>
 
       {dialog && (

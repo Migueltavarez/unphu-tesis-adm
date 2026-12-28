@@ -1,8 +1,15 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { IsString, IsInt, IsUUID, IsOptional, IsNumber, Min, Max } from 'class-validator';
+import { IsIn, IsString, IsInt, IsUUID, IsOptional, IsNumber, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { PageDto, pageArgs, paged } from '../common/dto/page.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RiskService } from '../risk/risk.service';
+
+export class ListStudentsDto extends PageDto {
+  @IsOptional() @IsString() careerId?: string;
+  @IsOptional() @IsIn(['true', 'false']) eligible?: 'true' | 'false';
+}
 
 export class CreateStudentProfileDto {
   @ApiProperty() @IsString() matricula: string;
@@ -87,9 +94,9 @@ export class StudentsService {
     });
   }
 
-  async findAll(careerId?: string, search?: string) {
-    const where: any = {};
-    if (careerId) where.careerId = careerId;
+  async findAll(query: ListStudentsDto) {
+    const { careerId, eligible, search } = query;
+    const where: Prisma.StudentWhereInput = { careerId, isEligible: eligible && eligible === 'true' };
     if (search) {
       where.OR = [
         { matricula: { contains: search, mode: 'insensitive' } },
@@ -99,15 +106,20 @@ export class StudentsService {
       ];
     }
 
-    return this.prisma.student.findMany({
-      where,
-      include: {
-        user: { select: { firstName: true, lastName: true, email: true, phone: true, lastLogin: true } },
-        career: true,
-        _count: { select: { thesisWorks: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.student.findMany({
+        where,
+        include: {
+          user: { select: { firstName: true, lastName: true, email: true, phone: true, lastLogin: true } },
+          career: true,
+          _count: { select: { thesisWorks: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.student.count({ where }),
+    ]);
+    return paged(data, total, query);
   }
 
   async findOne(id: string) {

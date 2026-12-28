@@ -3,19 +3,23 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentsApi, careersApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
+import Pagination from '@/components/ui/Pagination';
 import { Users, Search, CheckCircle, XCircle, Clock } from 'lucide-react';
 
 export default function CoordinatorStudentsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [careerId, setCareerId] = useState('');
+  const [page, setPage] = useState(1);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eligNotes, setEligNotes] = useState('');
 
-  const { data: students, isLoading } = useQuery({
-    queryKey: ['coordinator-students', search, careerId],
-    queryFn: () => studentsApi.list({ search, careerId: careerId || undefined }),
+  const { data, isLoading } = useQuery({
+    queryKey: ['coordinator-students', search, careerId, page],
+    queryFn: () => studentsApi.list({ search, careerId, page }),
+    placeholderData: (previous: any) => previous,
   });
+  const students = data?.data;
 
   const { data: careers } = useQuery({ queryKey: ['careers'], queryFn: careersApi.list });
 
@@ -33,16 +37,16 @@ export default function CoordinatorStudentsPage() {
     <div className="max-w-7xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Estudiantes</h1>
-        <p className="text-gray-500 text-sm mt-1">{students?.length ?? 0} estudiantes registrados</p>
+        <p className="text-gray-500 text-sm mt-1">{data?.total ?? 0} estudiantes</p>
       </div>
 
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)}
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Buscar por nombre o matrícula..." className="input pl-9 text-sm" />
         </div>
-        <select value={careerId} onChange={(e) => setCareerId(e.target.value)} className="input w-auto text-sm">
+        <select value={careerId} onChange={(e) => { setCareerId(e.target.value); setPage(1); }} className="input w-auto text-sm">
           <option value="">Todas las carreras</option>
           {careers?.map((c: any) => <option key={c.id} value={c.id}>{c.code} – {c.name}</option>)}
         </select>
@@ -72,7 +76,6 @@ export default function CoordinatorStudentsPage() {
             </thead>
             <tbody className="divide-y divide-gray-50">
               {students?.map((s: any) => (
-                <>
                   <tr key={s.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
                       <p className="font-medium text-gray-900">{s.user?.firstName} {s.user?.lastName}</p>
@@ -112,11 +115,11 @@ export default function CoordinatorStudentsPage() {
                       )}
                     </td>
                   </tr>
-                </>
               ))}
             </tbody>
           </table></div>
         )}
+        <Pagination page={page} pages={data?.totalPages ?? 1} onChange={setPage} />
       </div>
     </div>
   );

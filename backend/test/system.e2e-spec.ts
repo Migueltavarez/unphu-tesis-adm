@@ -372,8 +372,8 @@ describe('Students Module', () => {
   it('T32 – GET /students coordinator lists all students', async () => {
     const res = await GET('students', coordinatorToken);
     expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body.length).toBeGreaterThan(0);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.data.length).toBeGreaterThan(0);
   });
 
   it('T33 – GET /students registro can list students', async () => {
@@ -401,7 +401,7 @@ describe('Students Module', () => {
   it('T37 – GET /students?search=T coordinator searches by matricula prefix', async () => {
     const res = await GET(`students?search=${MATRICULA.slice(0, 4)}`, coordinatorToken);
     expect(res.status).toBe(200);
-    const found = res.body.find((s: any) => s.id === testStudentId);
+    const found = res.body.data.find((s: any) => s.id === testStudentId);
     expect(found).toBeDefined();
   });
 

@@ -124,7 +124,7 @@ test('una tesis va del pago a la publicación', async ({ browser }) => {
     await grades.nth(0).fill('88');
     await grades.nth(1).fill('92');
     await jurado.getByRole('button', { name: 'Registrar calificación' }).click();
-    await expect(jurado.getByText('Calificación registrada')).toBeVisible();
+    await expect(jurado.getByText('Promedio: 90.0 · Aprobado')).toBeVisible();
   });
 
   await test.step('el autor autoriza y Coordinación publica', async () => {
@@ -142,7 +142,7 @@ test('una tesis va del pago a la publicación', async ({ browser }) => {
     const visitor = await (await browser.newContext()).newPage();
     await visitor.goto('/repository');
     await visitor.fill('#repo-author', 'pedro');
-    await visitor.getByRole('heading', { level: 2 }).first().click();
+    await visitor.getByRole('heading', { level: 2, name: /Aplicación Móvil/ }).click();
     await expect(visitor.getByRole('button', { name: /Descargar PDF/ })).toBeVisible();
     await expect(visitor.getByText('20210156')).toHaveCount(0);
   });

@@ -9,7 +9,7 @@ Sistema de gestión integral del flujo de trabajos de grado (tesis y monográfic
 
 | Capa | Tecnología |
 |---|---|
-| Backend | NestJS 10 + Prisma ORM + PostgreSQL 16 |
+| Backend | NestJS 11 + Prisma ORM + PostgreSQL 16 |
 | Frontend | Next.js 15 (App Router) + Tailwind CSS + Zustand + React Query |
 | Autenticación | JWT (access + refresh token) |
 | Almacenamiento de documentos | Carpeta del servidor o Cloudflare R2 (compatible con S3) |

@@ -46,6 +46,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 
 ### 3. Seguimiento
 - Agenda, línea de tiempo por trabajo, tiempo por etapa, carga de asesores y bandeja de documentos por revisar (`backend/src/insights/`).
+- Usuarios y estudiantes se cargan por páginas. Registro puede ver solo los pendientes de validar.
 - Listas con filtros, orden, exportación con los mismos filtros, recordatorio y cambio de estado en lote.
 - Recordatorio de reuniones y defensas en las 48 horas previas, una sola vez.
 
@@ -66,8 +67,8 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 
 | Comprobación | Resultado |
 |---|---|
-| Unitarias del backend | 63 de 63 |
-| Integración del backend, 9 suites | 271 de 271 |
+| Unitarias del backend | 64 de 64 |
+| Integración del backend, 9 suites | 274 de 274 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
 | Interfaz en Chromium (`frontend/e2e/`), 13 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones y la solicitud de una reunión |
@@ -88,6 +89,8 @@ cd frontend && npm run e2e     # con ambos proyectos compilados
 - En equipos con tema oscuro, algunas pantallas quedaban ilegibles. La plataforma usa solo el tema claro.
 - Un asesor podía cambiar el perfil de otro desde la API. Corregido y con prueba.
 - El enlace de una reunión aceptaba direcciones que no eran web. Corregido y con prueba.
+- El jurado veía el comprobante de pago del estudiante. Ya no.
+- El aviso de calificación registrada podía desaparecer antes de verse. Lo mostró la prueba de interfaz, que fallaba de vez en cuando.
 
 ## Decisiones
 - **Sin R2, los archivos se guardan en disco.** Permite usar la plataforma mientras no se decida el alojamiento.

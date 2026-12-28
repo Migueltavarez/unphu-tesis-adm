@@ -208,8 +208,8 @@ describe('Users Module', () => {
   it('A01 – GET /users admin lists all users', async () => {
     const res = await GET('users', adminToken);
     expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body.length).toBeGreaterThan(5);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.data.length).toBeGreaterThan(5);
   });
 
   it('A02 – GET /users coordinator can list users', async () => {
@@ -220,13 +220,13 @@ describe('Users Module', () => {
   it('A03 – GET /users?role=STUDENT filters by role', async () => {
     const res = await GET('users?role=STUDENT', adminToken);
     expect(res.status).toBe(200);
-    expect(res.body.every((u: any) => u.role === 'STUDENT')).toBe(true);
+    expect(res.body.data.every((u: any) => u.role === 'STUDENT')).toBe(true);
   });
 
   it('A04 – GET /users?role=ADVISOR filters to advisors only', async () => {
     const res = await GET('users?role=ADVISOR', adminToken);
     expect(res.status).toBe(200);
-    expect(res.body.every((u: any) => u.role === 'ADVISOR')).toBe(true);
+    expect(res.body.data.every((u: any) => u.role === 'ADVISOR')).toBe(true);
   });
 
   it('A05 – GET /users student cannot list → 403', async () => {
@@ -759,7 +759,7 @@ describe('Edge Cases and Security', () => {
   it('H02 – SQL injection attempt in search parameter is sanitized', async () => {
     const res = await GET("students?search='; DROP TABLE students; --", adminToken);
     expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
+    expect(Array.isArray(res.body.data)).toBe(true);
   });
 
   it('H03 – XSS in thesis title is stored as plain text (no script execution)', async () => {
@@ -899,7 +899,7 @@ describe('Admin User Management', () => {
   it('I04 – GET /users?search=Nuevo finds the created user', async () => {
     const res = await GET('users?search=Nuevo', adminToken);
     expect(res.status).toBe(200);
-    const found = res.body.find((u: any) => u.id === createdUserId);
+    const found = res.body.data.find((u: any) => u.id === createdUserId);
     expect(found).toBeDefined();
   });
 });

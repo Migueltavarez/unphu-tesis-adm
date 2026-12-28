@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { usersApi } from '@/lib/api';
 import { UserRole } from '@/types';
 import { apiErrorMessage, formatDate, ROLE_LABELS } from '@/lib/utils';
+import Pagination from '@/components/ui/Pagination';
 import { Users, Plus, X, Search, CheckCircle, XCircle, Edit2 } from 'lucide-react';
 
 const ROLES = Object.keys(ROLE_LABELS) as UserRole[];
@@ -20,13 +21,16 @@ export default function AdminUsersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [editUser, setEditUser] = useState<any>(null);
 
-  const { data: users, isLoading } = useQuery({
-    queryKey: ['admin-users', search, roleFilter],
-    queryFn: () => usersApi.list({ search, role: roleFilter || undefined }),
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-users', search, roleFilter, page],
+    queryFn: () => usersApi.list({ search, role: roleFilter, page }),
+    placeholderData: (previous: any) => previous,
   });
+  const users = data?.data;
 
   const createMutation = useMutation({
     mutationFn: usersApi.adminCreate,
@@ -51,7 +55,7 @@ export default function AdminUsersPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Gestión de Usuarios</h1>
-          <p className="text-gray-500 text-sm mt-1">{users?.length ?? 0} usuarios registrados</p>
+          <p className="text-gray-500 text-sm mt-1">{data?.total ?? 0} usuarios</p>
         </div>
         <button onClick={() => setShowCreate(true)} className="btn-primary inline-flex items-center gap-2">
           <Plus className="w-4 h-4" /> Nuevo usuario
@@ -62,10 +66,10 @@ export default function AdminUsersPage() {
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)}
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Buscar por nombre o correo..." className="input pl-9 text-sm" />
         </div>
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="input w-auto text-sm">
+        <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }} className="input w-auto text-sm">
           <option value="">Todos los roles</option>
           {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
         </select>
@@ -118,6 +122,7 @@ export default function AdminUsersPage() {
             </tbody>
           </table></div>
         )}
+        <Pagination page={page} pages={data?.totalPages ?? 1} onChange={setPage} />
       </div>
 
       {/* Create modal */}

@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { UsersService, UpdateUserDto, AdminUpdateUserDto, AdminCreateUserDto } from './users.service';
+import { UsersService, ListUsersDto, UpdateUserDto, AdminUpdateUserDto, AdminCreateUserDto } from './users.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
@@ -13,9 +13,9 @@ export class UsersController {
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.COORDINATOR)
-  @ApiOperation({ summary: 'Listar todos los usuarios' })
-  findAll(@Query('role') role?: UserRole, @Query('search') search?: string) {
-    return this.service.findAll(role, search);
+  @ApiOperation({ summary: 'Listar usuarios por páginas' })
+  findAll(@Query() query: ListUsersDto) {
+    return this.service.findAll(query);
   }
 
   @Get(':id')

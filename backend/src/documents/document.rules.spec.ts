@@ -17,6 +17,13 @@ describe('Reglas de documentos', () => {
     expect(canSeeType(R.COORDINATOR, D.FINAL_WORK)).toBe(true);
   });
 
+  it('el jurado lee el trabajo, no los comprobantes de pago', () => {
+    for (const role of [R.JURADO, R.EVALUATOR]) {
+      expect(canSeeType(role, D.FINAL_WORK)).toBe(true);
+      expect(canSeeType(role, D.RECEIPT)).toBe(false);
+    }
+  });
+
   it('el estudiante nunca revisa sus propios documentos', () => {
     for (const type of Object.values(D)) expect(canReviewType(R.STUDENT, type)).toBe(false);
   });

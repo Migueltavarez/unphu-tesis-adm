@@ -1,7 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { thesisApi, usersApi } from '@/lib/api';
+import { thesisApi } from '@/lib/api';
 import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   Users, FileText, BookOpen, BarChart3,
@@ -10,10 +10,6 @@ import {
 
 export default function AdminDashboard() {
   const { data: metrics } = useQuery({ queryKey: ['admin-metrics'], queryFn: thesisApi.metrics });
-  const { data: recentUsers } = useQuery({
-    queryKey: ['recent-users'],
-    queryFn: () => usersApi.list({ limit: 5 }),
-  });
 
   const total = metrics?.total || 0;
   const approved = metrics?.byStatus?.find((s: any) => s.status === 'APPROVED')?._count || 0;

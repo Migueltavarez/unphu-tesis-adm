@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { StudentsService, CreateStudentProfileDto, UpdateStudentProfileDto } from './students.service';
+import { StudentsService, ListStudentsDto, CreateStudentProfileDto, UpdateStudentProfileDto } from './students.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
@@ -34,9 +34,9 @@ export class StudentsController {
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR, UserRole.REGISTRO)
-  @ApiOperation({ summary: 'Listar todos los estudiantes' })
-  findAll(@Query('careerId') careerId?: string, @Query('search') search?: string) {
-    return this.service.findAll(careerId, search);
+  @ApiOperation({ summary: 'Listar estudiantes por páginas' })
+  findAll(@Query() query: ListStudentsDto) {
+    return this.service.findAll(query);
   }
 
   @Get(':id')

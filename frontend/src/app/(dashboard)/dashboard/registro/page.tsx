@@ -7,9 +7,12 @@ import toast from 'react-hot-toast';
 export default function RegistroDashboard() {
   const queryClient = useQueryClient();
 
-  const { data: students } = useQuery({
-    queryKey: ['students-all'],
-    queryFn: () => studentsApi.list(),
+  const { data: totals } = useQuery({
+    queryKey: ['students-all', 'totals'],
+    queryFn: async () => {
+      const [all, eligible] = await Promise.all([studentsApi.list({ limit: 1 }), studentsApi.list({ limit: 1, eligible: 'true' })]);
+      return { all: all.total, eligible: eligible.total };
+    },
   });
 
   // Works sent from Coordinator to Registro for processing
@@ -28,9 +31,6 @@ export default function RegistroDashboard() {
     onError: () => toast.error('Error al actualizar el estado'),
   });
 
-  const list = students?.data ?? students ?? [];
-  const eligible = list.filter((s: any) => s.isEligible).length;
-  const pending = list.filter((s: any) => !s.isEligible).length;
   const processing = processingData?.data ?? processingData ?? [];
 
   return (
@@ -43,15 +43,15 @@ export default function RegistroDashboard() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
         <div className="card p-5 text-center">
-          <p className="text-3xl font-bold text-gray-900">{list.length}</p>
+          <p className="text-3xl font-bold text-gray-900">{totals?.all ?? '—'}</p>
           <p className="text-xs text-gray-500 mt-1">Total estudiantes</p>
         </div>
         <div className="card p-5 text-center">
-          <p className="text-3xl font-bold text-green-600">{eligible}</p>
+          <p className="text-3xl font-bold text-green-600">{totals?.eligible ?? '—'}</p>
           <p className="text-xs text-gray-500 mt-1">Elegibles</p>
         </div>
         <div className="card p-5 text-center">
-          <p className="text-3xl font-bold text-orange-600">{processing.length}</p>
+          <p className="text-3xl font-bold text-orange-600">{processingData?.total ?? 0}</p>
           <p className="text-xs text-gray-500 mt-1">En proceso</p>
         </div>
       </div>

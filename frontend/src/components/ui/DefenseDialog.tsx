@@ -25,7 +25,7 @@ export default function DefenseDialog({ workId, presentation, invalidateKey, onC
   });
   const { data: jurors = [] } = useQuery({
     queryKey: ['jurado-users'],
-    queryFn: async () => (await Promise.all([usersApi.list({ role: 'JURADO' }), usersApi.list({ role: 'EVALUATOR' })])).flat(),
+    queryFn: async () => (await Promise.all(['JURADO', 'EVALUATOR'].map((role) => usersApi.list({ role, limit: 200 })))).flatMap((r) => r.data),
   });
   const save = useMutation({
     meta: { inlineError: true },

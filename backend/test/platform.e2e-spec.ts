@@ -274,3 +274,27 @@ describe('Editor', () => {
     expect((await call('delete', `document-nodes/${b}`, 'ana')).status).toBe(200);
   });
 });
+
+describe('Usuarios y estudiantes por páginas', () => {
+  it('recorre todas las cuentas sin repetir ninguna', async () => {
+    const first = (await call('get', 'users?limit=5', 'admin')).body;
+    const ids: string[] = first.data.map((u: any) => u.id);
+    for (let page = 2; page <= first.totalPages; page++) {
+      ids.push(...(await call('get', `users?limit=5&page=${page}`, 'admin')).body.data.map((u: any) => u.id));
+    }
+    expect(first.data).toHaveLength(5);
+    expect(new Set(ids).size).toBe(first.total);
+  });
+
+  it('filtra estudiantes por elegibilidad', async () => {
+    const [all, yes, no] = await Promise.all(['', '&eligible=true', '&eligible=false'].map(
+      async (filter) => (await call('get', `students?limit=200${filter}`, 'coord')).body,
+    ));
+    expect(yes.data.every((s: any) => s.isEligible)).toBe(true);
+    expect(yes.total + no.total).toBe(all.total);
+  });
+
+  it('rechaza páginas y tamaños fuera de rango', async () => {
+    for (const query of ['page=0', 'limit=1000']) expect((await call('get', `users?${query}`, 'admin')).status).toBe(400);
+  });
+});

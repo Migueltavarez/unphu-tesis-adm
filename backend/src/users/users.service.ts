@@ -1,10 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { IsString, IsOptional, IsBoolean, IsEnum, IsEmail, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AuditAction, UserRole } from '@prisma/client';
+import { AuditAction, Prisma, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { PageDto, pageArgs, paged } from '../common/dto/page.dto';
 import { AuditService } from '../audit/audit.service';
+
+export class ListUsersDto extends PageDto {
+  @IsOptional() @IsEnum(UserRole) role?: UserRole;
+}
 
 export class UpdateUserDto {
   @ApiPropertyOptional() @IsOptional() @IsString() firstName?: string;
@@ -33,9 +38,9 @@ export class UsersService {
     private readonly audit: AuditService,
   ) {}
 
-  async findAll(role?: UserRole, search?: string) {
-    const where: any = {};
-    if (role) where.role = role;
+  async findAll(query: ListUsersDto) {
+    const { role, search } = query;
+    const where: Prisma.UserWhereInput = { role };
     if (search) {
       where.OR = [
         { firstName: { contains: search, mode: 'insensitive' } },
@@ -44,17 +49,22 @@ export class UsersService {
       ];
     }
 
-    return this.prisma.user.findMany({
-      where,
-      select: {
-        id: true, email: true, firstName: true, lastName: true,
-        phone: true, role: true, isActive: true, emailVerified: true,
-        lastLogin: true, createdAt: true,
-        student: { select: { matricula: true, career: { select: { name: true } } } },
-        advisor: { select: { department: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true, email: true, firstName: true, lastName: true,
+          phone: true, role: true, isActive: true, emailVerified: true,
+          lastLogin: true, createdAt: true,
+          student: { select: { matricula: true, career: { select: { name: true } } } },
+          advisor: { select: { department: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return paged(data, total, query);
   }
 
   async findOne(id: string) {

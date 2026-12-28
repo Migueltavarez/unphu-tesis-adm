@@ -3,11 +3,12 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { thesisApi, presentationsApi } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/utils';
 import DocumentsCard from '@/components/ui/DocumentsCard';
 import { useAuthStore } from '@/store/auth.store';
-import { GraduationCap, Star, CheckCircle } from 'lucide-react';
+import { GraduationCap, Star } from 'lucide-react';
 
 export default function JuradoWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,16 +43,13 @@ export default function JuradoWorkDetailPage() {
     }
   }, [gradeForm.writtenGrade, gradeForm.oralGrade]);
 
-  const [submitted, setSubmitted] = useState(false);
-
   const gradeMutation = useMutation({
     mutationFn: (data: any) => presentationsApi.recordGrade(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['grades', id] });
       queryClient.invalidateQueries({ queryKey: ['thesis-work', id] });
       setGradeForm({ writtenGrade: '', oralGrade: '', finalGrade: '', observations: '' });
-      setSubmitted(true);
-      setTimeout(() => setSubmitted(false), 4000);
+      toast.success('Calificación registrada');
     },
   });
 
@@ -176,12 +174,6 @@ export default function JuradoWorkDetailPage() {
           {alreadyGraded && (
             <div className="mb-4 flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
               Ya registraste una calificación para este trabajo.
-            </div>
-          )}
-
-          {submitted && (
-            <div className="mb-4 flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-sm">
-              <CheckCircle className="w-4 h-4" /> Calificación registrada exitosamente.
             </div>
           )}
 

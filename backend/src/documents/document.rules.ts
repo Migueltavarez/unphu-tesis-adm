@@ -6,10 +6,13 @@ const D = DocumentType;
 /** Documentos de los que solo hay uno por trabajo: subir otro crea una versión nueva. */
 export const SINGLE_SERIES: DocumentType[] = [D.PROPOSAL, D.DRAFT, D.FINAL_WORK];
 
-/** Cobros y Caja solo necesitan los comprobantes; el resto del staff ve el expediente. */
+/** Cobros y Caja solo necesitan los comprobantes, y el jurado no los ve; el resto del staff ve el expediente. */
+const FOR_JURORS = Object.values(D).filter((type) => type !== D.RECEIPT);
 const VISIBLE: Partial<Record<UserRole, DocumentType[]>> = {
   [R.COBROS]: [D.RECEIPT],
   [R.CAJA]: [D.RECEIPT],
+  [R.JURADO]: FOR_JURORS,
+  [R.EVALUATOR]: FOR_JURORS,
 };
 
 export const documentScope = (role: UserRole): Prisma.DocumentWhereInput =>
