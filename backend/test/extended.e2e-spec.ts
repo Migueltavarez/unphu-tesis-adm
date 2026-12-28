@@ -74,7 +74,7 @@ beforeAll(async () => {
     return r.body.accessToken as string;
   };
 
-  [adminToken, coordinatorToken, advisorToken, registroToken, cobrosToken, cajaToken, juradoToken] =
+  [adminToken, coordinatorToken, advisorToken, registroToken, cobrosToken, , juradoToken] =
     await Promise.all([
       login('admin@unphu.edu.do', 'Admin@UNPHU2024'),
       login('coordinacion.tesis@unphu.edu.do', 'Coord@UNPHU2024'),
@@ -669,7 +669,6 @@ describe('Rejection Pathway', () => {
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('POSTULATION');
     rejectedWorkId = res.body.id;
-    rejectedWorkId;
   });
 
   it('G05 – student submits proposal', async () => {

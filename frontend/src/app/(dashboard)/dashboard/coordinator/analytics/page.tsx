@@ -42,7 +42,9 @@ const SECTION_STATUS_LABELS: Record<string, string> = {
   RETURNED: 'Devuelta',
   APPROVED: 'Aprobada',
 };
-const SECTION_COLORS = ['#94a3b8', '#60a5fa', '#fbbf24', '#f87171', '#34d399'];
+const SECTION_COLORS: Record<string, string> = {
+  DRAFT: '#94a3b8', IN_PROGRESS: '#60a5fa', PENDING_REVIEW: '#fbbf24', RETURNED: '#f87171', APPROVED: '#34d399',
+};
 
 export default function CoordinatorAnalyticsPage() {
   const { data: metrics, isLoading } = useQuery({
@@ -71,10 +73,10 @@ export default function CoordinatorAnalyticsPage() {
     count: c.count,
   })).sort((a: any, b: any) => b.count - a.count);
 
-  const sectionPieData = (metrics?.sections?.byStatus ?? []).map((s: any, i: number) => ({
+  const sectionPieData = (metrics?.sections?.byStatus ?? []).map((s: any) => ({
     name: SECTION_STATUS_LABELS[s.status] ?? s.status,
     value: s.count,
-    color: SECTION_COLORS[i % SECTION_COLORS.length],
+    color: SECTION_COLORS[s.status] ?? '#cbd5e1',
   }));
 
   const active = metrics?.funnel?.[1]?.count ?? 0;

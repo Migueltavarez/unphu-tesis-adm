@@ -489,7 +489,7 @@ export class ThesisWorksService {
       { stage: 'Publicados', count: statusMap['PUBLISHED'] ?? 0 },
     ];
 
-    const approved = statusMap['APPROVED'] ?? 0;
+    const approved = (statusMap['APPROVED'] ?? 0) + (statusMap['PUBLISHED'] ?? 0);
     const rejected = statusMap['REJECTED'] ?? 0;
     const approvalRate = approved + rejected > 0 ? Math.round((approved / (approved + rejected)) * 100) : null;
 
