@@ -11,7 +11,7 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 | # | Pregunta | Qué cambia |
 |---|---|---|
 | D1 | ¿Se adapta la plataforma al reglamento VCAC-200-REG-006? | Dos asesores, trabajos en pareja, jurado de tres, nota 70 % contenido y 30 % defensa, autorización de Registro, informe antiplagio, revisión de nota y publicación solo de trabajos con A. Hoy hay un asesor, un autor, jurado de tamaño libre y promedio simple. |
-| D2 | ¿Dónde se alojará? | Dominio, HTTPS, correo saliente, copias de seguridad y R2 o disco propio. |
+| D2 | Decidido el 28/12/2026: VPS propio, en `tesis.alt3dstudio.com` | Falta elegir la cuenta de correo saliente. Los archivos quedan en el disco del servidor. |
 | D3 | ¿Hay más pagos que la inscripción (defensa, graduación)? | Un informe de pruebas los menciona, la especificación no. |
 | D4 | ¿Coordinación puede publicar un trabajo si el autor no responde? | Hoy no: siempre hace falta su autorización. |
 
@@ -19,8 +19,8 @@ Actualizado: 28 de diciembre de 2026. El detalle de lo hecho está en [AUTONOMOU
 
 1. ~~Prueba de la interfaz en el CI.~~ Hecho: `frontend/e2e/`.
 2. Prueba con SMTP y R2 reales. Solo se han probado con simulaciones, sin credenciales.
-3. Levantar el `docker-compose.yml` completo. Los cambios de esta rama en Docker no se han ejecutado porque el entorno no tiene Docker.
-4. Programar `scripts/respaldo.sh` en el servidor y hacer una restauración de prueba allí. Los comandos se probaron con una base local, no con Docker.
+3. Instalar en el VPS con `DESPLIEGUE.md`. La instalación completa se ensayó con Docker y Traefik fuera del servidor.
+4. Programar `scripts/respaldo.sh` en el servidor. Copia y restauración ya se probaron con Docker.
 5. Cambiar las cuentas de ejemplo por cuentas reales.
 6. ~~Reducir la vida del token de acceso.~~ Hecho: 30 minutos, con renovación automática.
 

@@ -10,6 +10,10 @@ const LOREM_DOC = (text: string) => ({
 });
 
 async function main() {
+  // Las cuentas de ejemplo tienen contraseñas públicas: nunca en una instalación real.
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_DEMO !== 'true') {
+    throw new Error('Los datos de ejemplo no se cargan en producción. Para crear la primera cuenta usa create-admin.js');
+  }
   console.log('Seeding database...');
 
   // ─── Carreras ────────────────────────────────────────────────

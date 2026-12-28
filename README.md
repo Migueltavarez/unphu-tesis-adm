@@ -18,7 +18,7 @@ Sistema de gestión integral del flujo de trabajos de grado (tesis y monográfic
 
 ## Requisitos previos
 
-- **Node.js** 20.x
+- **Node.js** 22.x
 - **npm** 10.x
 - **PostgreSQL** 16 (local o vía Docker)
 - **Docker** y **Docker Compose** (opcional, para despliegue con contenedores)
@@ -127,11 +127,15 @@ cp backend/.env.example backend/.env
 docker compose -f docker-compose.yml up -d --build
 ```
 
-Primer arranque — cargar datos semilla dentro del contenedor:
+Primer arranque: crea la cuenta de administración (muestra una contraseña temporal):
 
 ```bash
-docker exec unphu_tesis_backend node dist-seed/seed.js
+docker exec unphu_tesis_backend node dist-seed/create-admin.js correo nombre apellido
 ```
+
+Para una demostración con datos de ejemplo, que tienen contraseñas públicas: `docker exec -e SEED_DEMO=true unphu_tesis_backend node dist-seed/seed.js`.
+
+Para un servidor compartido con Traefik y HTTPS, sigue [DESPLIEGUE.md](DESPLIEGUE.md).
 
 La aplicación queda disponible en `http://localhost` (Nginx enruta `/api/*` al backend y el resto al frontend).
 

@@ -21,7 +21,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Agenda, reportes e indicadores | Completo | Excel con formato |
 | Repositorio público | Completo | |
 | Editor colaborativo | Ya existía; corregido y con imágenes | |
-| Despliegue con Docker | Parcial | Ejecutarlo: no se probó en esta rama |
+| Despliegue con Docker | Listo | Instalarlo en el VPS (`DESPLIEGUE.md`) |
 
 ## Qué se hizo
 
@@ -74,7 +74,9 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Compilación, backend y frontend | Correcta |
 | Interfaz en Chromium (`frontend/e2e/`), 14 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones, la solicitud de una reunión y las imágenes del editor |
 
-No se probó: correo real, R2 real, Docker y navegadores distintos de Chromium.
+Con Docker y Traefik delante, por HTTPS: 14 de 14 pruebas de interfaz, y copia y restauración con datos idénticos.
+
+No se probó: correo real, R2 real y navegadores distintos de Chromium.
 
 Las dos usan una base migrada y con los datos semilla, y la modifican: usa una desechable.
 
@@ -94,6 +96,9 @@ cd frontend && npm run e2e     # con ambos proyectos compilados
 - El aviso de calificación registrada podía desaparecer antes de verse. Lo mostró la prueba de interfaz, que fallaba de vez en cuando.
 
 ## Decisiones
+- **Los datos de ejemplo no se cargan en producción.** Sus contraseñas son públicas. La primera cuenta se crea con `create-admin.js` y una contraseña generada.
+- **Nginx busca los servicios por nombre de contenedor.** En un servidor compartido, «backend» podría ser el de otra aplicación.
+- **Node 22 en las imágenes y en la CI.** Node 20 ya no recibe correcciones de seguridad.
 - **Sin R2, los archivos se guardan en disco.** Permite usar la plataforma mientras no se decida el alojamiento.
 - **Nada se publica sin tres cosas:** resumen, trabajo final aprobado y autorización del autor. La descarga del PDF la activa Coordinación aparte.
 - **La nota aprueba o rechaza por promedio del jurado, con mínimo 70.** Es la regla que ya existía. El reglamento pide otra (D1).

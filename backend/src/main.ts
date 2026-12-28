@@ -20,8 +20,10 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   // Detrás de Nginx, la IP real llega en X-Forwarded-For. Sin proxy no se debe
-  // confiar en esa cabecera: cualquiera podría falsificarla.
-  if (configService.get<string>('TRUST_PROXY') === 'true') app.set('trust proxy', 1);
+  // confiar en esa cabecera: cualquiera podría falsificarla. Con más de un proxy
+  // delante (Traefik y Nginx, por ejemplo) se indica cuántos son.
+  const proxies = configService.get<string>('TRUST_PROXY', 'false');
+  if (proxies === 'true' || Number(proxies) > 0) app.set('trust proxy', Number(proxies) || 1);
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

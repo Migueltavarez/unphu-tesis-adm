@@ -1,0 +1,51 @@
+# Servidor compartido con Traefik: nada publica puertos; Traefik entra por la red
+# externa y solo ve el Nginx de esta aplicación. Guía: DESPLIEGUE.md
+#
+#   docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d --build
+name: tesis
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta en .env}
+    mem_limit: 512m
+    logging: *logging
+
+  backend:
+    environment:
+      TRUST_PROXY: '2' # Traefik y Nginx
+      FRONTEND_URL: https://${TESIS_DOMAIN:?Falta en .env}
+      API_PUBLIC_URL: https://${TESIS_DOMAIN}/api/v1
+    ports: !reset []
+    mem_limit: 768m
+    logging: *logging
+
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://${TESIS_DOMAIN}/api/v1
+        NEXT_PUBLIC_COLLAB_URL: wss://${TESIS_DOMAIN}/ws
+    mem_limit: 512m
+    logging: *logging
+
+  tesis-web:
+    ports: !reset []
+    networks: [default, proxy]
+    mem_limit: 128m
+    logging: *logging
+    labels:
+      traefik.enable: ${TESIS_PUBLICAR:-false}
+      traefik.docker.network: ${TRAEFIK_NETWORK:-proxy}
+      traefik.http.routers.tesis.rule: Host(`${TESIS_DOMAIN}`)
+      traefik.http.routers.tesis.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.tesis.tls.certresolver: ${TRAEFIK_CERTRESOLVER:?Falta en .env}
+      traefik.http.services.tesis.loadbalancer.server.port: '80'
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK:-proxy}
