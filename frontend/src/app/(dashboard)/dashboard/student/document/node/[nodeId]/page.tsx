@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -113,7 +113,10 @@ export default function NodeEditorPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      if (!res.ok || !res.body) throw new Error('Error al conectar con AI');
+      if (!res.ok || !res.body) {
+        const { message } = await res.json().catch(() => ({ message: '' }));
+        throw new Error(message || 'No se pudo conectar con el asistente');
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -129,10 +132,9 @@ export default function NodeEditorPage() {
           if (!line.startsWith('data: ')) continue;
           const data = line.slice(6);
           if (data === '[DONE]') break;
-          try {
-            const { text } = JSON.parse(data);
-            setAiResult((prev) => prev + text);
-          } catch {}
+          const { text, error } = JSON.parse(data);
+          if (error) throw new Error(error);
+          setAiResult((prev) => prev + text);
         }
       }
     } catch (err: any) {
@@ -185,9 +187,19 @@ export default function NodeEditorPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
   });
 
-  const { mutate: saveVersion } = saveVersionMutation;
+  const { mutateAsync: saveVersion } = saveVersionMutation;
+  const savingVersion = useRef(false);
   const handleSave = useCallback(async () => {
-    if (await flush()) saveVersion();
+    // Dos pausas durante un mismo guardado lento pedirían la misma versión y chocarían.
+    if (savingVersion.current) return;
+    savingVersion.current = true;
+    try {
+      if (await flush()) await saveVersion();
+    } catch {
+      // El aviso de error lo muestra providers.tsx.
+    } finally {
+      savingVersion.current = false;
+    }
   }, [flush, saveVersion]);
 
   if (isLoading) return (

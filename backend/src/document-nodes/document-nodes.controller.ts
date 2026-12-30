@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { DocumentNodesService } from './document-nodes.service';
+import { Throttle } from '@nestjs/throttler';
 import { AiService } from '../ai/ai.service';
 import {
   CreateDocumentNodeDto,
@@ -159,6 +160,8 @@ export class DocumentNodesController {
 
   // ─── AI assistance ──────────────────────────────────────────
 
+  // Cada respuesta tiene costo.
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post(':id/ai/:action')
   async streamAi(
     @Param('id') nodeId: string,
