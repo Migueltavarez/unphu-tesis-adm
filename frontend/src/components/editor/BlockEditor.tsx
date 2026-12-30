@@ -1,6 +1,10 @@
 'use client';
 // v2
 import { useEffect, useRef, useCallback, useState } from 'react';
+import Cookies from 'js-cookie';
+import toast from 'react-hot-toast';
+import { freshToken } from '@/lib/api';
+import { imageForEditor, MAX_SECTION_CHARS } from '@/lib/editorImage';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -11,10 +15,11 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
+import { createDocument, type Editor } from '@tiptap/react';
 import {
   Bold, Italic, Code, Heading1, Heading2, Heading3,
   List, ListOrdered, Quote, Minus, Table as TableIcon,
-  Link as LinkIcon, Undo, Redo, Save, Users,
+  Image as ImageIcon, Link as LinkIcon, Undo, Redo, Save, Users,
 } from 'lucide-react';
 
 interface CollaborationUser {
@@ -26,6 +31,8 @@ interface BlockEditorProps {
   content: Record<string, any> | null;
   onChange: (content: Record<string, any>, wordCount: number) => void;
   onSave?: () => void;
+  /** Mientras devuelva true, el contenido que llegue del servidor no reemplaza lo escrito. */
+  hasUnsaved?: () => boolean;
   readOnly?: boolean;
   placeholder?: string;
   autoSaveDelay?: number;
@@ -43,10 +50,24 @@ function userColor(seed: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
+async function insertImage(editor: Editor, file: File) {
+  try {
+    const src = await imageForEditor(file);
+    if (JSON.stringify(editor.getJSON()).length + src.length > MAX_SECTION_CHARS) {
+      toast.error('Esta sección ya tiene demasiadas imágenes. Reparte el contenido en subsecciones');
+      return;
+    }
+    editor.chain().focus().setImage({ src, alt: file.name.replace(/\.\w+$/, '') }).run();
+  } catch {
+    toast.error('No se pudo leer la imagen. Usa un archivo PNG o JPG');
+  }
+}
+
 export default function BlockEditor({
   content,
   onChange,
   onSave,
+  hasUnsaved,
   readOnly = false,
   placeholder = 'Escribe aquí...',
   autoSaveDelay = 3000,
@@ -57,11 +78,13 @@ export default function BlockEditor({
   const [onlineUsers, setOnlineUsers] = useState<CollaborationUser[]>([]);
   const ydocRef = useRef<any>(null);
   const providerRef = useRef<any>(null);
-  const [collabReady, setCollabReady] = useState(false);
+  // El temporizador debe usar el onSave vigente, no el de cuando se creó el editor.
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
   // Lazily initialise Yjs only when blockId is provided (avoids SSR issues)
   useEffect(() => {
-    if (!blockId || typeof window === 'undefined') return;
+    if (!blockId || typeof window === 'undefined' || !Cookies.get('accessToken')) return;
 
     let cancelled = false;
 
@@ -69,11 +92,19 @@ export default function BlockEditor({
       const { Doc } = await import('yjs');
       const { WebsocketProvider } = await import('y-websocket');
 
-      if (cancelled) return;
+      const token = await freshToken().catch(() => '');
+      if (cancelled || !token) return;
 
       const ydoc = new Doc();
       const collabUrl = process.env.NEXT_PUBLIC_COLLAB_URL || 'ws://localhost:3002';
-      const provider = new WebsocketProvider(collabUrl, `block-${blockId}`, ydoc);
+      // El token viaja como subprotocolo, no en la URL, para que no quede en los logs.
+      const provider = new WebsocketProvider(collabUrl, `block-${blockId}`, ydoc, {
+        protocols: ['unphu-collab', token],
+      });
+      // Si la conexión se cae, el siguiente intento lleva un token vigente.
+      provider.on('connection-close', () => {
+        freshToken().then((t) => { provider.protocols = ['unphu-collab', t]; }).catch(() => {});
+      });
 
       ydocRef.current = ydoc;
       providerRef.current = provider;
@@ -95,9 +126,6 @@ export default function BlockEditor({
         );
       });
 
-      provider.on('sync', (synced: boolean) => {
-        if (synced && !cancelled) setCollabReady(true);
-      });
     })();
 
     return () => {
@@ -106,7 +134,6 @@ export default function BlockEditor({
       ydocRef.current?.destroy();
       providerRef.current = null;
       ydocRef.current = null;
-      setCollabReady(false);
       setOnlineUsers([]);
     };
   }, [blockId, currentUser?.name]);
@@ -127,12 +154,24 @@ export default function BlockEditor({
     TableRow,
     TableCell,
     TableHeader,
-    Image,
+    Image.configure({ allowBase64: true }),
     Link.configure({ openOnClick: false, linkOnPaste: true }),
   ];
 
+  const editorRef = useRef<Editor | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+
   const editor = useEditor({
     extensions,
+    editorProps: {
+      // Una captura pegada es un archivo. Lo copiado de Word trae además texto y sigue su curso normal.
+      handlePaste: (_view, event) => {
+        const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+        if (!file || !editorRef.current || event.clipboardData?.getData('text/plain')) return false;
+        insertImage(editorRef.current, file);
+        return true;
+      },
+    },
     content: content ?? { type: 'doc', content: [] },
     editable: !readOnly,
     onUpdate: ({ editor }) => {
@@ -142,18 +181,20 @@ export default function BlockEditor({
 
       if (!readOnly) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(() => onSave?.(), autoSaveDelay);
+        saveTimer.current = setTimeout(() => onSaveRef.current?.(), autoSaveDelay);
       }
     },
   });
 
-  // Sync content from parent (offline / initial load)
+  editorRef.current = editor;
+
+  // Aplica el contenido del servidor, salvo que haya texto sin guardar.
   useEffect(() => {
-    if (!editor || !content || collabReady) return;
-    const current = JSON.stringify(editor.getJSON());
-    const incoming = JSON.stringify(content);
-    if (current !== incoming) editor.commands.setContent(content);
-  }, [content, editor, collabReady]);
+    if (!editor || !content || hasUnsaved?.()) return;
+    // Se comparan documentos y no JSON: la base de datos devuelve las claves en otro orden.
+    const incoming = createDocument(content, editor.schema);
+    if (!incoming.eq(editor.state.doc)) editor.commands.setContent(content, { emitUpdate: false });
+  }, [content, editor, hasUnsaved]);
 
   useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
 
@@ -192,6 +233,11 @@ export default function BlockEditor({
           <button onClick={() => editor.chain().focus().toggleCode().run()} className={editor.isActive('code') ? 'active' : ''} title="Código"><Code className="w-3.5 h-3.5" /></button>
           <div className="sep" />
           <button onClick={insertTable} title="Insertar tabla"><TableIcon className="w-3.5 h-3.5" /></button>
+          <button onClick={() => imageInput.current?.click()} title="Insertar imagen"><ImageIcon className="w-3.5 h-3.5" /></button>
+          <input
+            ref={imageInput} type="file" accept="image/*" hidden aria-label="Imagen"
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) insertImage(editor, file); }}
+          />
           <button onClick={setLink} className={editor.isActive('link') ? 'active' : ''} title="Enlace"><LinkIcon className="w-3.5 h-3.5" /></button>
           <button onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Separador"><Minus className="w-3.5 h-3.5" /></button>
           <div className="sep" />
@@ -278,6 +324,8 @@ export default function BlockEditor({
         .editor-content .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
         .editor-content .ProseMirror table td, .editor-content .ProseMirror table th { border: 1px solid #d1d5db; padding: 6px 10px; min-width: 60px; }
         .editor-content .ProseMirror table th { background: #f3f4f6; font-weight: 600; }
+        .editor-content .ProseMirror img { max-width: 100%; height: auto; margin: 0.75rem auto; display: block; }
+        .editor-content .ProseMirror img.ProseMirror-selectednode { outline: 2px solid #2563eb; }
         .editor-content .ProseMirror a { color: #2563eb; text-decoration: underline; }
       `}</style>
     </div>

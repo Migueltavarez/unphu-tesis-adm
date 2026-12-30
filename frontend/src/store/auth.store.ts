@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import Cookies from 'js-cookie';
 import { User } from '@/types';
-import { authApi } from '@/lib/api';
+import { authApi, clearSession, saveSession } from '@/lib/api';
 
 interface AuthState {
   user: User | null;
@@ -27,8 +26,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           const data = await authApi.login(email, password);
-          Cookies.set('accessToken', data.accessToken, { expires: 7, secure: true, sameSite: 'strict' });
-          Cookies.set('refreshToken', data.refreshToken, { expires: 30, secure: true, sameSite: 'strict' });
+          saveSession(data);
           set({ user: data.user, accessToken: data.accessToken, isAuthenticated: true });
         } finally {
           set({ isLoading: false });
@@ -36,8 +34,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        Cookies.remove('accessToken');
-        Cookies.remove('refreshToken');
+        clearSession();
         set({ user: null, accessToken: null, isAuthenticated: false });
       },
 

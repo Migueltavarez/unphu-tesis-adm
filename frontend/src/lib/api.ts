@@ -15,32 +15,74 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Refrescar token si expira
+// `secure` exige HTTPS: en una instalación por HTTP dentro de la red el
+// navegador descartaría la cookie y nadie podría entrar.
+const cookieOptions = () => ({ sameSite: 'strict' as const, secure: window.location.protocol === 'https:' });
+
+// La cookie dura más que el token: pasados 7 días sin entrar hay que iniciar sesión.
+export function saveSession(tokens: { accessToken: string; refreshToken?: string }) {
+  Cookies.set('accessToken', tokens.accessToken, { ...cookieOptions(), expires: 7 });
+  if (tokens.refreshToken) Cookies.set('refreshToken', tokens.refreshToken, { ...cookieOptions(), expires: 30 });
+}
+
+export function clearSession() {
+  Cookies.remove('accessToken');
+  Cookies.remove('refreshToken');
+}
+
+// Varias peticiones pueden vencer a la vez: comparten una sola renovación.
+let refreshing: Promise<string> | null = null;
+function renewSession(): Promise<string> {
+  refreshing ??= axios
+    .post(`${API_URL}/auth/refresh`, { refreshToken: Cookies.get('refreshToken') })
+    .then(({ data }) => { saveSession(data); return data.accessToken as string; })
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+/**
+ * Token vigente para lo que no pasa por axios (avisos, edición en vivo, asistente).
+ * Lo renueva si vence en menos de 30 segundos.
+ */
+export async function freshToken(): Promise<string> {
+  const token = Cookies.get('accessToken') ?? '';
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (exp * 1000 > Date.now() + 30_000) return token;
+  } catch { /* ilegible: se renueva */ }
+  return renewSession();
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original._retry) {
-      original._retry = true;
-      const refreshToken = Cookies.get('refreshToken');
-      if (refreshToken) {
-        try {
-          const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
-          Cookies.set('accessToken', data.accessToken, { expires: 7 });
-          original.headers.Authorization = `Bearer ${data.accessToken}`;
-          return api(original);
-        } catch {
-          Cookies.remove('accessToken');
-          Cookies.remove('refreshToken');
-          window.location.href = '/login';
-        }
-      } else {
-        window.location.href = '/login';
-      }
+    // En /auth un 401 es "contraseña incorrecta", no una sesión vencida.
+    const isAuthForm = /\/auth\/(login|change-password|refresh)/.test(original?.url ?? '');
+    if (error.response?.status !== 401 || original._retry || isAuthForm) return Promise.reject(error);
+    original._retry = true;
+    try {
+      if (!Cookies.get('refreshToken')) throw error;
+      original.headers.Authorization = `Bearer ${await renewSession()}`;
+    } catch {
+      clearSession();
+      if (!window.location.pathname.startsWith('/login')) window.location.href = '/login?expired=1';
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+    return api(original);
   },
 );
+
+/** Descarga un archivo de la API con la sesión del usuario. */
+async function downloadFile(path: string, name: string, params?: Record<string, unknown>) {
+  const { data } = await api.get(path, { responseType: 'blob', params });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 // ─── Auth ────────────────────────────────────────────────────
 export const authApi = {
@@ -54,6 +96,8 @@ export const authApi = {
     api.post('/auth/reset-password', { token, password }).then((r) => r.data),
   changePassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
+  logoutAll: () => api.post('/auth/logout-all').then((r) => r.data),
+  resendVerification: () => api.post('/auth/resend-verification').then((r) => r.data),
   verifyEmail: (token: string) =>
     api.get(`/auth/verify-email/${token}`).then((r) => r.data),
 };
@@ -106,6 +150,15 @@ export const thesisApi = {
   get: (id: string) => api.get(`/thesis-works/${id}`).then((r) => r.data),
   getById: (id: string) => api.get(`/thesis-works/${id}`).then((r) => r.data),
   update: (id: string, data: any) => api.patch(`/thesis-works/${id}`, data).then((r) => r.data),
+  transitions: (id: string) => api.get(`/thesis-works/${id}/transitions`).then((r) => r.data),
+  timeline: (id: string) => api.get(`/thesis-works/${id}/timeline`).then((r) => r.data),
+  submitDraft: (id: string, notes?: string) => api.post(`/thesis-works/${id}/submit-draft`, { notes }).then((r) => r.data),
+  authorizePublication: (id: string, authorized: boolean) =>
+    api.patch(`/thesis-works/${id}/publication-authorization`, { authorized }).then((r) => r.data),
+  bulkStatus: (ids: string[], status: string, notes?: string) =>
+    api.post('/thesis-works/bulk/status', { ids, status, notes }).then((r) => r.data),
+  bulkReminder: (ids: string[], message: string) =>
+    api.post('/thesis-works/bulk/reminder', { ids, message }).then((r) => r.data),
   updateStatus: (id: string, status: string, notes?: string) =>
     api.patch(`/thesis-works/${id}/status`, { status, notes }).then((r) => r.data),
   submitProposal: (id: string, firma: string) =>
@@ -117,15 +170,17 @@ export const thesisApi = {
     api.patch(`/thesis-works/${id}/assign-advisor`, { advisorId }).then((r) => r.data),
   metrics: () => api.get('/thesis-works/metrics').then((r) => r.data),
   monthlyStats: () => api.get('/thesis-works/stats/monthly').then((r) => r.data),
-  exportCsv: async () => {
-    const res = await api.get('/thesis-works/export', { responseType: 'blob' });
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'trabajos-grado.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  },
+  exportCsv: (params?: Record<string, unknown>) => downloadFile('/thesis-works/export', 'trabajos-grado.csv', params),
+};
+
+// ─── Agenda e indicadores ────────────────────────────────────
+export const agendaApi = {
+  list: (from: Date, to: Date) =>
+    api.get('/agenda', { params: { from: from.toISOString(), to: to.toISOString() } }).then((r) => r.data),
+};
+
+export const insightsApi = {
+  process: () => api.get('/insights/process').then((r) => r.data),
 };
 
 // ─── Advances ────────────────────────────────────────────────
@@ -174,6 +229,8 @@ export const advancesApi = {
     api.get(`/thesis-works/${thesisWorkId}/advances`).then((r) => r.data),
   get: (thesisWorkId: string, id: string) =>
     api.get(`/thesis-works/${thesisWorkId}/advances/${id}`).then((r) => r.data),
+  download: (thesisWorkId: string, id: string): Promise<{ url: string }> =>
+    api.get(`/thesis-works/${thesisWorkId}/advances/${id}/download`).then((r) => r.data),
   review: (thesisWorkId: string, id: string, data: any) =>
     api.patch(`/thesis-works/${thesisWorkId}/advances/${id}/review`, data).then((r) => r.data),
   addComment: (thesisWorkId: string, id: string, content: string, isPrivate = false) =>
@@ -194,15 +251,7 @@ export const paymentsApi = {
     api.get(`/thesis-works/${thesisWorkId}/payment`).then((r) => r.data),
   listAll: (status?: string) =>
     api.get('/payments', { params: { status } }).then((r) => r.data),
-  exportCsv: async () => {
-    const res = await api.get('/payments/export', { responseType: 'blob' });
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'pagos.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  },
+  exportCsv: () => downloadFile('/payments/export', 'pagos.csv'),
 };
 
 // ─── Presentations ───────────────────────────────────────────
@@ -231,14 +280,24 @@ export const documentsApi = {
     api.get(`/thesis-works/${thesisWorkId}/documents`).then((r) => r.data),
   download: (thesisWorkId: string, id: string) =>
     api.get(`/thesis-works/${thesisWorkId}/documents/${id}/download`).then((r) => r.data),
-  delete: (thesisWorkId: string, id: string) =>
+  archive: (thesisWorkId: string, id: string) =>
     api.delete(`/thesis-works/${thesisWorkId}/documents/${id}`).then((r) => r.data),
+  review: (thesisWorkId: string, id: string, status: 'APPROVED' | 'CHANGES_REQUESTED', note?: string) =>
+    api.patch(`/thesis-works/${thesisWorkId}/documents/${id}/review`, { status, note }).then((r) => r.data),
+  pendingReview: () => api.get('/documents/pending-review').then((r) => r.data),
+  comments: (thesisWorkId: string, id: string) =>
+    api.get(`/thesis-works/${thesisWorkId}/documents/${id}/comments`).then((r) => r.data),
+  addComment: (thesisWorkId: string, id: string, content: string) =>
+    api.post(`/thesis-works/${thesisWorkId}/documents/${id}/comments`, { content }).then((r) => r.data),
+  setVisibility: (thesisWorkId: string, id: string, isPublic: boolean) =>
+    api.patch(`/thesis-works/${thesisWorkId}/documents/${id}/visibility`, { isPublic }).then((r) => r.data),
 };
 
 // ─── Repository ──────────────────────────────────────────────
 export const repositoryApi = {
   list: (params?: any) => api.get('/repository', { params }).then((r) => r.data),
   get: (id: string) => api.get(`/repository/${id}`).then((r) => r.data),
+  download: (id: string) => api.get(`/repository/${id}/download`).then((r) => r.data),
   stats: () => api.get('/repository/stats').then((r) => r.data),
 };
 
@@ -347,10 +406,12 @@ export const meetingsApi = {
     api.get(`/thesis-works/${thesisWorkId}/meetings`).then((r) => r.data),
   create: (thesisWorkId: string, data: any) =>
     api.post(`/thesis-works/${thesisWorkId}/meetings`, data).then((r) => r.data),
+  respond: (id: string, data: { accept: boolean; scheduledAt?: string; location?: string; virtualLink?: string; reply?: string }) =>
+    api.patch(`/meetings/${id}/respond`, data).then((r) => r.data),
   complete: (id: string, notes?: string) =>
     api.patch(`/meetings/${id}/complete`, { notes }).then((r) => r.data),
-  cancel: (id: string) =>
-    api.delete(`/meetings/${id}`).then((r) => r.data),
+  cancel: (id: string, reason?: string) =>
+    api.delete(`/meetings/${id}`, { data: { reason } }).then((r) => r.data),
 };
 
 // ─── Audit ───────────────────────────────────────────────────

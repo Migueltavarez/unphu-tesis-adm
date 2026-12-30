@@ -9,16 +9,16 @@ Sistema de gestión integral del flujo de trabajos de grado (tesis y monográfic
 
 | Capa | Tecnología |
 |---|---|
-| Backend | NestJS 10 + Prisma ORM + PostgreSQL 16 |
-| Frontend | Next.js 14 (App Router) + Tailwind CSS + Zustand + React Query |
+| Backend | NestJS 11 + Prisma ORM + PostgreSQL 16 |
+| Frontend | Next.js 15 (App Router) + Tailwind CSS + Zustand + React Query |
 | Autenticación | JWT (access + refresh token) |
-| Almacenamiento de documentos | Cloudflare R2 (S3-compatible) |
+| Almacenamiento de documentos | Carpeta del servidor o Cloudflare R2 (compatible con S3) |
 | Colaboración en tiempo real | Yjs (WebSocket) |
 | Contenedores | Docker + Docker Compose + Nginx (reverse proxy) |
 
 ## Requisitos previos
 
-- **Node.js** 20.x
+- **Node.js** 22.x
 - **npm** 10.x
 - **PostgreSQL** 16 (local o vía Docker)
 - **Docker** y **Docker Compose** (opcional, para despliegue con contenedores)
@@ -34,7 +34,7 @@ cd unphu-tesis-adm
 
 ### 2. Levantar PostgreSQL
 
-La forma más simple es con el `docker-compose.override.yml` incluido, que levanta **solo** la base de datos:
+La forma más simple es levantar **solo** la base de datos con Docker:
 
 ```bash
 docker compose up -d postgres
@@ -58,7 +58,7 @@ Edita `backend/.env` y completa como mínimo:
   node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
   ```
 
-Las variables de SMTP, Cloudflare R2 y `ANTHROPIC_API_KEY` son opcionales en desarrollo: si se dejan como placeholder, esas funciones (envío de correos, carga de archivos, asistente AI) quedan deshabilitadas o devuelven un error controlado, pero el resto del sistema funciona con normalidad.
+Las variables de SMTP, Cloudflare R2 y `ANTHROPIC_API_KEY` son opcionales. Sin SMTP no se envían correos, pero los avisos salen en la plataforma. Sin R2, los archivos se guardan en `UPLOAD_DIR`: inclúyela en las copias de seguridad. Sin `ANTHROPIC_API_KEY`, el asistente de redacción devuelve un error controlado.
 
 Aplica las migraciones y carga los datos semilla:
 
@@ -88,6 +88,7 @@ Crea `frontend/.env.local` con:
 
 ```
 NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1
+NEXT_PUBLIC_COLLAB_URL=ws://localhost:3002
 ```
 
 Levanta el servidor de desarrollo:
@@ -100,7 +101,7 @@ El frontend queda disponible en `http://localhost:3000`.
 
 ### 5. Iniciar sesión
 
-Tras el seed, puedes entrar con cualquiera de estas cuentas (contraseña incluida en el usuario):
+Tras el seed, puedes entrar con cualquiera de estas cuentas :
 
 | Rol | Email | Contraseña |
 |---|---|---|
@@ -110,6 +111,7 @@ Tras el seed, puedes entrar con cualquiera de estas cuentas (contraseña incluid
 | Director | director.academico@unphu.edu.do | Director@UNPHU2024 |
 | Registro | registro@unphu.edu.do | Registro@UNPHU2024 |
 | Cobros | cobros@unphu.edu.do | Cobros@UNPHU2024 |
+| Caja | caja@unphu.edu.do | Caja@UNPHU2024 |
 | Jurado | jurado1@unphu.edu.do | Jurado@UNPHU2024 |
 
 > Cambia estas contraseñas antes de cualquier uso fuera de un entorno de desarrollo local.
@@ -122,29 +124,50 @@ Para levantar backend, frontend, base de datos y Nginx juntos:
 cp backend/.env.example backend/.env
 # edita backend/.env con credenciales reales (ver sección anterior)
 
-docker compose up -d --build
+docker compose -f docker-compose.yml up -d --build
 ```
 
-Primer arranque — cargar datos semilla dentro del contenedor:
+Primer arranque: crea la cuenta de administración (muestra una contraseña temporal):
 
 ```bash
-docker exec unphu_tesis_backend npx prisma db seed
+docker exec unphu_tesis_backend node dist-seed/create-admin.js correo nombre apellido
 ```
+
+Para una demostración con datos de ejemplo, que tienen contraseñas públicas: `docker exec -e SEED_DEMO=true unphu_tesis_backend node dist-seed/seed.js`.
+
+Para un servidor compartido con Traefik y HTTPS, sigue [DESPLIEGUE.md](DESPLIEGUE.md).
 
 La aplicación queda disponible en `http://localhost` (Nginx enruta `/api/*` al backend y el resto al frontend).
 
-> **Antes de usar en producción:** revisa que `JWT_SECRET`/`JWT_REFRESH_SECRET` no sean los valores de ejemplo (el backend rechaza el arranque en `NODE_ENV=production` si detecta el secreto placeholder), configura `NEXT_PUBLIC_API_URL` con el dominio real, y agrega TLS/HTTPS delante de Nginx — el `docker-compose.yml` incluido sirve solo HTTP.
+> **Antes de usar en producción:** revisa que `JWT_SECRET`/`JWT_REFRESH_SECRET` no sean los valores de ejemplo (el backend rechaza el arranque en `NODE_ENV=production` si detecta el secreto placeholder), configura `NEXT_PUBLIC_API_URL` y `NEXT_PUBLIC_COLLAB_URL` con el dominio real (`https://…/api/v1` y `wss://…/ws`; se fijan al construir la imagen del frontend), y agrega TLS/HTTPS delante de Nginx — el `docker-compose.yml` incluido sirve solo HTTP.
+
+### Copias de seguridad
+
+```bash
+scripts/respaldo.sh /ruta/de/copias      # base de datos y archivos subidos
+```
+
+Prográmala a diario con `cron` y guarda las copias fuera del servidor: contienen datos personales. Con R2 configurado, los archivos no están en el servidor y se protegen desde Cloudflare.
+
+`scripts/restaurar.sh` recupera una copia en una instalación vacía y se detiene si ya hay datos. Sus pasos están al inicio del archivo.
 
 ## Pruebas
 
-El backend incluye una suite E2E completa (168 tests) que valida autenticación, flujo de tesis, pagos, presentaciones, repositorio público y casos límite de seguridad.
+El backend incluye pruebas unitarias de las reglas de negocio y una suite E2E que valida autenticación, flujo de tesis, pagos, presentaciones, retroalimentación, prórrogas, repositorio público y casos límite de seguridad.
 
 ```bash
 cd backend
-npx jest --config test/jest-e2e.json --runInBand
+npm test           # unitarias, sin base de datos
+npm run test:e2e   # E2E
+npm run e2e        # Interfaz completa, desde frontend/ y con una base desechable
+npm run lint       # ESLint, también en frontend/
 ```
 
-Requiere una base de datos PostgreSQL accesible vía `DATABASE_URL` (los tests operan contra datos reales y limpian su propio estado).
+Las E2E requieren una base de datos PostgreSQL migrada y con los datos semilla, accesible vía `DATABASE_URL` (operan contra datos reales y limpian su propio estado). El CI corre ambas en cada push a `master` y en cada pull request, con una base temporal.
+
+## Estado del desarrollo
+
+[AUTONOMOUS_DEV_LOG.md](AUTONOMOUS_DEV_LOG.md) registra qué se hizo, cómo se probó y qué decisiones se tomaron. [IMPLEMENTATION_BACKLOG.md](IMPLEMENTATION_BACKLOG.md) ordena lo que falta.
 
 ## Estructura del repositorio
 

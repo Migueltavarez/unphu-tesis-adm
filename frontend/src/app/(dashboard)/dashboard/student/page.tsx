@@ -1,12 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { feedbackApi, milestonesApi, studentsApi } from '@/lib/api';
+import { documentsApi, feedbackApi, milestonesApi, studentsApi } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
-import { FeedbackList, WorkMilestones } from '@/types';
+import { FeedbackList, WorkDocuments, WorkMilestones } from '@/types';
 import { useAuthStore } from '@/store/auth.store';
-import { STUDENT_PHASES, getStudentGuidance } from '@/lib/studentGuidance';
+import { STUDENT_PHASES, getStudentGuidance, progressPercent } from '@/lib/studentGuidance';
 import PhaseStepper from '@/components/ui/PhaseStepper';
+import AgendaList from '@/components/ui/AgendaList';
 import RiskBadge from '@/components/ui/RiskBadge';
 import { AlertCircle, ArrowRight, Clock, Flag, ListChecks, UserCog, GraduationCap } from 'lucide-react';
 
@@ -37,6 +38,13 @@ export default function StudentDashboard() {
     enabled: !!activeWork?.id,
   });
   const nextMilestone = plan?.next;
+
+  const { data: documents } = useQuery<WorkDocuments>({
+    queryKey: ['documents', activeWork?.id],
+    queryFn: () => documentsApi.list(activeWork.id),
+    enabled: !!activeWork?.id,
+  });
+  const pendingDocs = documents?.required.filter((r) => ['MISSING', 'CHANGES_REQUESTED'].includes(r.state)) ?? [];
 
   const { data: feedback } = useQuery<FeedbackList>({
     queryKey: ['feedback', activeWork?.id],
@@ -71,14 +79,14 @@ export default function StudentDashboard() {
     );
   }
 
-  const guidance = activeWork ? getStudentGuidance(activeWork.status, activeWork.id) : null;
+  const guidance = activeWork ? getStudentGuidance(activeWork.status, activeWork.id, { documents, publicationAuthorized: !!activeWork.publicationAuthorizedAt }) : null;
   const tone = guidance ? TONE[guidance.tone] : TONE.action;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Hola, {user?.firstName} 👋</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Hola, {user?.firstName}</h1>
         <p className="text-gray-500 text-sm mt-1">{profile.career?.name} · Matrícula {profile.matricula}</p>
       </div>
 
@@ -100,7 +108,7 @@ export default function StudentDashboard() {
           ) : (
             <div className="card p-8 text-center border-unphu-200 bg-unphu-50/40">
               <GraduationCap className="w-12 h-12 text-unphu-600 mx-auto mb-4" />
-              <h2 className="text-lg font-bold text-gray-900 mb-2">¡Todo listo para empezar!</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Ya puedes empezar</h2>
               <p className="text-sm text-gray-600 mb-6">Ya eres elegible. Inicia la postulación de tu trabajo de grado.</p>
               <Link href="/dashboard/student/thesis/new" className="btn-primary inline-flex items-center gap-2">
                 Iniciar postulación <ArrowRight className="w-4 h-4" />
@@ -161,7 +169,7 @@ export default function StudentDashboard() {
                   <Clock className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
                   <p>
                     Esperando a <span className="font-medium text-gray-800">{guidance.waitingOn}</span>.
-                    No necesitas hacer nada por ahora — te avisaremos cuando avance.
+                    No necesitas hacer nada por ahora: te avisaremos cuando avance.
                   </p>
                 </div>
               )}
@@ -170,8 +178,33 @@ export default function StudentDashboard() {
 
           {/* Stepper de fases */}
           <div className="card p-6">
+            <div className="flex items-baseline justify-between mb-2 text-sm">
+              <h2 className="font-semibold text-gray-900">Avance del proceso</h2>
+              <span className="text-gray-700 tabular-nums">{progressPercent(activeWork.status)} %</span>
+            </div>
+            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mb-6" role="progressbar" aria-label="Avance del proceso" aria-valuenow={progressPercent(activeWork.status)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full bg-unphu-600 rounded-full" style={{ width: `${progressPercent(activeWork.status)}%` }} />
+            </div>
             <PhaseStepper current={guidance.phase} rejected={activeWork.status === 'REJECTED'} />
           </div>
+
+          {pendingDocs.length > 0 && (
+            <div className="card">
+              <h2 className="font-semibold text-gray-900 px-5 py-4 border-b border-gray-100">Documentos pendientes</h2>
+              <ul className="divide-y divide-gray-100">
+                {pendingDocs.map((d) => (
+                  <li key={d.type}>
+                    <Link href="/dashboard/student/thesis#documentos" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50 text-sm">
+                      <span><span className="font-medium text-gray-900">{d.label}</span><span className="block text-gray-500">{d.hint}</span></span>
+                      <span className="font-medium text-unphu-700 flex-shrink-0">{d.state === 'MISSING' ? 'Subir' : 'Corregir'}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <AgendaList />
 
           {/* Resumen compacto del trabajo */}
           <div className="card p-6">

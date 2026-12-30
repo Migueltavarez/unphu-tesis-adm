@@ -17,13 +17,57 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
       - run: npm ci
       - run: npx prisma generate
+      - run: npm run lint
       - run: npx tsc --noEmit
+      - run: npm test
+
+  backend-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: unphu_tesis_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d unphu_tesis_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Base temporal y secretos ficticios: sin SMTP, R2 ni ANTHROPIC_API_KEY,
+    # las pruebas no pueden tocar servicios reales.
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/unphu_tesis_ci
+      JWT_SECRET: ci-only-access-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run test:e2e
 
   frontend:
     runs-on: ubuntu-latest
@@ -35,9 +79,96 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+      - run: npm run lint
       - run: npx tsc --noEmit
+      - run: npm run build
+
+  # Recorre la aplicación en un navegador, con los seis roles que participan
+  # en una tesis, contra una base temporal.
+  interfaz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: unphu_tesis_ui
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d unphu_tesis_ui"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/unphu_tesis_ui
+      JWT_SECRET: ci-only-access-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+      FRONTEND_URL: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+      NEXT_PUBLIC_COLLAB_URL: ws://localhost:3002
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Preparar la API
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npm run db:seed
+          npm run build
+
+      - name: Preparar la interfaz
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - working-directory: frontend
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir e iniciar como en el servidor
+        run: |
+          docker network create proxy
+          printf 'COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml\nTESIS_DOMAIN=tesis.localhost\nTRAEFIK_CERTRESOLVER=ci\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" > .env
+          printf 'JWT_SECRET=%s\nJWT_REFRESH_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > backend/.env
+          docker compose up -d --build --wait
+
+      - name: Comprobar web, API, primera cuenta y copia
+        run: |
+          docker compose exec -T tesis-web wget -qO /dev/null http://127.0.0.1/login
+          docker compose exec -T tesis-web wget -qO- http://127.0.0.1/api/v1/careers
+          docker compose exec -T backend node dist-seed/create-admin.js ci@example.com CI Prueba > /dev/null
+          scripts/respaldo.sh /tmp/respaldos
+
+      - if: failure()
+        run: docker compose logs --tail 100

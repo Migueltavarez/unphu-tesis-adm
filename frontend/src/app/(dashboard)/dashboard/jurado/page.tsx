@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
 import { GraduationCap, FileText } from 'lucide-react';
@@ -58,10 +59,10 @@ export default function JuradoDashboard() {
                     {w.presentation?.scheduledAt && ` · ${new Date(w.presentation.scheduledAt).toLocaleDateString('es-DO')}`}
                   </p>
                 </div>
-                <a href={`/dashboard/jurado/works/${w.id}`}
+                <Link href={`/dashboard/jurado/works/${w.id}`}
                   className="text-xs text-unphu-600 hover:underline shrink-0">
                   Ver detalles
-                </a>
+                </Link>
               </div>
             ))}
           </div>
@@ -81,10 +82,10 @@ export default function JuradoDashboard() {
                     {w.presentation?.scheduledAt && ` · ${new Date(w.presentation.scheduledAt).toLocaleDateString('es-DO')}`}
                   </p>
                 </div>
-                <a href={`/dashboard/jurado/works/${w.id}`}
+                <Link href={`/dashboard/jurado/works/${w.id}`}
                   className="text-xs text-purple-600 hover:underline shrink-0">
                   Calificar
-                </a>
+                </Link>
               </div>
             ))}
           </div>
@@ -94,10 +95,10 @@ export default function JuradoDashboard() {
       <div className="card p-6">
         <h2 className="font-semibold text-gray-900 mb-1">Todos los trabajos a calificar</h2>
         <p className="text-sm text-gray-500 mb-4">Accede al listado completo de trabajos asignados para evaluación.</p>
-        <a href="/dashboard/jurado/works"
+        <Link href="/dashboard/jurado/works"
           className="inline-flex items-center gap-2 px-4 py-2 bg-unphu-700 hover:bg-unphu-800 text-white text-sm font-medium rounded-lg">
           <FileText className="w-4 h-4" /> Ver todos los trabajos
-        </a>
+        </Link>
       </div>
     </div>
   );

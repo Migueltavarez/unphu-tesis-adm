@@ -1,24 +1,21 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { thesisApi, usersApi } from '@/lib/api';
-import { formatDate } from '@/lib/utils';
-import StatusBadge from '@/components/ui/StatusBadge';
+import { thesisApi } from '@/lib/api';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
-  Users, FileText, BookOpen, BarChart3, Settings,
-  CreditCard, ArrowRight, TrendingUp, Shield,
+  Users, FileText, BookOpen, BarChart3,
+  CreditCard, CheckCircle, TrendingUp, Shield,
 } from 'lucide-react';
 
 export default function AdminDashboard() {
   const { data: metrics } = useQuery({ queryKey: ['admin-metrics'], queryFn: thesisApi.metrics });
-  const { data: recentUsers } = useQuery({
-    queryKey: ['recent-users'],
-    queryFn: () => usersApi.list({ limit: 5 }),
-  });
 
   const total = metrics?.total || 0;
   const approved = metrics?.byStatus?.find((s: any) => s.status === 'APPROVED')?._count || 0;
   const published = metrics?.byStatus?.find((s: any) => s.status === 'PUBLISHED')?._count || 0;
+
+  const active = (metrics?.byStatus ?? []).filter((s: any) => !['APPROVED', 'PUBLISHED', 'REJECTED'].includes(s.status)).reduce((n: number, s: any) => n + s._count, 0);
 
   const adminLinks = [
     { href: '/dashboard/admin/users', label: 'Gestión de Usuarios', icon: Users, color: 'bg-blue-50 text-blue-600', desc: 'Crear, editar y gestionar roles' },
@@ -33,24 +30,24 @@ export default function AdminDashboard() {
     <div className="max-w-7xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Panel de Administración</h1>
-        <p className="text-gray-500 text-sm mt-1">Gestión completa del sistema UNPHU Tesis</p>
+        <p className="text-gray-500 text-sm mt-1">Usuarios, trabajos y funcionamiento de la plataforma</p>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Total trabajos', value: total, icon: FileText, color: 'text-blue-600 bg-blue-50' },
-          { label: 'Aprobados', value: approved, icon: TrendingUp, color: 'text-green-600 bg-green-50' },
-          { label: 'Publicados', value: published, icon: BookOpen, color: 'text-teal-600 bg-teal-50' },
-          { label: 'Tipos', value: metrics?.byType?.length || 0, icon: BarChart3, color: 'text-purple-600 bg-purple-50' },
+          { label: 'Total trabajos', value: total, icon: FileText, color: 'text-blue-600 bg-blue-50', href: '/dashboard/admin/works' },
+          { label: 'En proceso', value: active, icon: TrendingUp, color: 'text-orange-600 bg-orange-50', href: '/dashboard/admin/works' },
+          { label: 'Aprobados, sin publicar', value: approved, icon: CheckCircle, color: 'text-green-600 bg-green-50', href: '/dashboard/admin/works?status=APPROVED' },
+          { label: 'Publicados', value: published, icon: BookOpen, color: 'text-teal-600 bg-teal-50', href: '/dashboard/admin/works?status=PUBLISHED' },
         ].map((s) => (
-          <div key={s.label} className="card p-5">
+          <Link key={s.label} href={s.href} className="card p-5 hover:border-unphu-300 transition-colors">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${s.color}`}>
               <s.icon className="w-5 h-5" />
             </div>
             <p className="text-2xl font-bold text-gray-900">{s.value}</p>
             <p className="text-xs text-gray-500 mt-0.5">{s.label}</p>
-          </div>
+          </Link>
         ))}
       </div>
 
@@ -79,20 +76,23 @@ export default function AdminDashboard() {
           <div className="space-y-3">
             {metrics.byCareer.map((c: any) => (
               <div key={c.careerId} className="flex items-center gap-3">
+                <span className="text-sm text-gray-700 w-56 truncate" title={c.careerName}>{c.careerName}</span>
                 <div className="flex-1">
                   <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-unphu-600 rounded-full"
-                      style={{ width: `${Math.round((c._count / total) * 100)}%` }}
+                      style={{ width: `${total ? Math.round((c.count / total) * 100) : 0}%` }}
                     />
                   </div>
                 </div>
-                <span className="text-sm font-medium text-gray-900 w-8 text-right">{c._count}</span>
+                <span className="text-sm font-medium text-gray-900 w-8 text-right tabular-nums">{c.count}</span>
               </div>
             ))}
           </div>
         </div>
       )}
+
+      <ProcessInsights show={['stages', 'advisors', 'recent']} />
     </div>
   );
 }

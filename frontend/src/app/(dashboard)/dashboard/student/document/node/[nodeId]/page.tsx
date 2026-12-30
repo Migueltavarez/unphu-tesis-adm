@@ -1,9 +1,10 @@
 'use client';
-import { useState, useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { documentNodesApi, blocksApi } from '@/lib/api';
+import { freshToken, documentNodesApi } from '@/lib/api';
+import { SaveState, useSectionAutosave } from '@/hooks/useSectionAutosave';
 import { useAuthStore } from '@/store/auth.store';
 import { formatDate } from '@/lib/utils';
 import dynamic from 'next/dynamic';
@@ -67,6 +68,13 @@ function CommentBubble({ comment, onResolve }: { comment: any; onResolve: (id: s
   );
 }
 
+const SAVE_LABELS: Partial<Record<SaveState, string>> = {
+  pending: 'Cambios sin guardar',
+  saving: 'Guardando…',
+  saved: 'Guardado',
+  error: 'Sin guardar',
+};
+
 export default function NodeEditorPage() {
   const { nodeId } = useParams<{ nodeId: string }>();
   const { user } = useAuthStore();
@@ -81,7 +89,6 @@ export default function NodeEditorPage() {
   const [aiResult, setAiResult] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiAction, setAiAction] = useState<string>('');
-  const pendingContent = useRef<{ content: Record<string, any>; wordCount: number } | null>(null);
 
   const AI_ACTIONS = [
     { id: 'suggest', label: 'Sugerencias', icon: Lightbulb, desc: 'Ideas para completar esta sección' },
@@ -98,15 +105,18 @@ export default function NodeEditorPage() {
     setAiLoading(true);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-    const token = document.cookie.match(/accessToken=([^;]+)/)?.[1] ?? '';
 
     try {
+      const token = await freshToken();
       const res = await fetch(`${API_URL}/document-nodes/${nodeId}/ai/${action}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      if (!res.ok || !res.body) throw new Error('Error al conectar con AI');
+      if (!res.ok || !res.body) {
+        const { message } = await res.json().catch(() => ({ message: '' }));
+        throw new Error(message || 'No se pudo conectar con el asistente');
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -122,10 +132,9 @@ export default function NodeEditorPage() {
           if (!line.startsWith('data: ')) continue;
           const data = line.slice(6);
           if (data === '[DONE]') break;
-          try {
-            const { text } = JSON.parse(data);
-            setAiResult((prev) => prev + text);
-          } catch {}
+          const { text, error } = JSON.parse(data);
+          if (error) throw new Error(error);
+          setAiResult((prev) => prev + text);
         }
       }
     } catch (err: any) {
@@ -143,34 +152,24 @@ export default function NodeEditorPage() {
 
   const primaryBlock = node?.blocks?.[0];
 
-  const updateBlockMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => blocksApi.update(id, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
-
-  const createBlockMutation = useMutation({
-    mutationFn: (data: any) => blocksApi.create(nodeId, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
+  const { state: saveState, error: saveError, change, flush, hasUnsaved } = useSectionAutosave(nodeId, primaryBlock?.id);
 
   const saveVersionMutation = useMutation({
     mutationFn: () => documentNodesApi.saveVersion(nodeId, { label: 'Guardado manual' }),
     onSuccess: () => toast.success('Versión guardada'),
   });
 
-  const startMutation = useMutation({
-    mutationFn: () => documentNodesApi.start(nodeId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
-  });
-
   const submitMutation = useMutation({
-    mutationFn: () => documentNodesApi.submit(nodeId, submitNotes || undefined),
+    mutationFn: async () => {
+      if (!(await flush())) throw new Error('No se envió: primero hay que guardar los últimos cambios');
+      return documentNodesApi.submit(nodeId, submitNotes || undefined);
+    },
     onSuccess: () => {
       toast.success('Sección enviada a revisión');
       setShowSubmitPanel(false);
       qc.invalidateQueries({ queryKey: ['document-node', nodeId] });
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Error al enviar'),
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? e?.message ?? 'Error al enviar'),
   });
 
   const addCommentMutation = useMutation({
@@ -188,30 +187,21 @@ export default function NodeEditorPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['document-node', nodeId] }),
   });
 
-  const handleContentChange = useCallback(
-    (content: Record<string, any>, wordCount: number) => {
-      pendingContent.current = { content, wordCount };
-    },
-    [],
-  );
-
-  const handleAutoSave = useCallback(async () => {
-    if (!pendingContent.current) return;
-    const { content, wordCount } = pendingContent.current;
-
-    if (primaryBlock) {
-      await updateBlockMutation.mutateAsync({ id: primaryBlock.id, data: { content, wordCount } });
-    } else {
-      await createBlockMutation.mutateAsync({ content, wordCount, type: 'PARAGRAPH' });
-      if (node?.status === 'DRAFT') startMutation.mutate();
+  const { mutateAsync: saveVersion } = saveVersionMutation;
+  const savingVersion = useRef(false);
+  const handleSave = useCallback(async () => {
+    // El texto se guarda siempre; solo la versión se omite si ya hay una en camino,
+    // porque dos a la vez pedirían el mismo número y chocarían.
+    if (!(await flush()) || savingVersion.current) return;
+    savingVersion.current = true;
+    try {
+      await saveVersion();
+    } catch {
+      // El aviso de error lo muestra providers.tsx.
+    } finally {
+      savingVersion.current = false;
     }
-    pendingContent.current = null;
-  }, [primaryBlock, updateBlockMutation, createBlockMutation, node?.status, startMutation]);
-
-  const handleManualSave = useCallback(async () => {
-    if (pendingContent.current) await handleAutoSave();
-    await saveVersionMutation.mutateAsync();
-  }, [handleAutoSave, saveVersionMutation]);
+  }, [flush, saveVersion]);
 
   if (isLoading) return (
     <div className="flex items-center justify-center h-64">
@@ -252,6 +242,10 @@ export default function NodeEditorPage() {
           )}
         </div>
 
+        {isEditable && SAVE_LABELS[saveState] && (
+          <span className="text-xs text-gray-500" role="status">{SAVE_LABELS[saveState]}</span>
+        )}
+
         {/* Actions */}
         <div className="flex gap-2 flex-shrink-0">
           <button
@@ -274,6 +268,14 @@ export default function NodeEditorPage() {
           )}
         </div>
       </div>
+
+      {saveState === 'error' && (
+        <div role="alert" className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
+          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
+          <p className="text-sm text-red-700 flex-1">{saveError}</p>
+          <button type="button" onClick={() => flush()} className="btn-secondary text-sm py-1.5">Reintentar</button>
+        </div>
+      )}
 
       {/* Returned notice */}
       {status === 'RETURNED' && activeComments.length > 0 && (
@@ -391,8 +393,9 @@ export default function NodeEditorPage() {
           <div className="card overflow-hidden">
             <BlockEditor
               content={primaryBlock?.content ?? null}
-              onChange={handleContentChange}
-              onSave={isEditable ? handleManualSave : undefined}
+              onChange={change}
+              onSave={isEditable ? handleSave : undefined}
+              hasUnsaved={hasUnsaved}
               readOnly={!isEditable}
               placeholder={`Escribe el contenido de "${node.name}"...`}
               blockId={primaryBlock?.id}
@@ -485,7 +488,7 @@ export default function NodeEditorPage() {
                           {STATUS_LABELS[h.toStatus] ?? h.toStatus}
                         </p>
                         <p className="text-gray-400">{formatDate(h.createdAt)}</p>
-                        {h.notes && <p className="text-gray-500 mt-0.5 italic">"{h.notes}"</p>}
+                        {h.notes && <p className="text-gray-500 mt-0.5 italic">«{h.notes}»</p>}
                       </div>
                     </div>
                   ))

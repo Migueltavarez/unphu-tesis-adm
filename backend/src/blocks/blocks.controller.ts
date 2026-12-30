@@ -3,31 +3,34 @@ import { BlocksService } from './blocks.service';
 import { CreateBlockDto, UpdateBlockDto, SaveVersionDto, ReorderBlocksDto } from './dto/block.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 
 // ─── Blocks nested under /document-nodes/:nodeId/blocks ──────
 
 @Controller({ path: 'document-nodes/:nodeId/blocks', version: '1' })
 @UseGuards(JwtAuthGuard)
 export class BlocksNodeController {
-  constructor(private readonly service: BlocksService) {}
+  constructor(
+    private readonly service: BlocksService,
+    private readonly access: ThesisAccessService,
+  ) {}
 
   @Get()
-  findAll(@Param('nodeId') nodeId: string) {
+  async findAll(@Param('nodeId') nodeId: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertNode(nodeId, user, 'read');
     return this.service.findByNode(nodeId);
   }
 
   @Post()
-  create(
-    @Param('nodeId') nodeId: string,
-    @Body() dto: CreateBlockDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.service.create(nodeId, dto, userId);
+  async create(@Param('nodeId') nodeId: string, @Body() dto: CreateBlockDto, @CurrentUser() user: AccessUser) {
+    await this.access.assertNode(nodeId, user, 'write');
+    return this.service.create(nodeId, dto, user.id);
   }
 
   @Patch('reorder')
-  reorder(@Body() dto: ReorderBlocksDto) {
-    return this.service.reorder(dto.items);
+  async reorder(@Param('nodeId') nodeId: string, @Body() dto: ReorderBlocksDto, @CurrentUser() user: AccessUser) {
+    await this.access.assertNode(nodeId, user, 'write');
+    return this.service.reorder(nodeId, dto.items);
   }
 }
 
@@ -36,47 +39,44 @@ export class BlocksNodeController {
 @Controller({ path: 'blocks', version: '1' })
 @UseGuards(JwtAuthGuard)
 export class BlocksController {
-  constructor(private readonly service: BlocksService) {}
+  constructor(
+    private readonly service: BlocksService,
+    private readonly access: ThesisAccessService,
+  ) {}
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'read');
     return this.service.findOne(id);
   }
 
   @Patch(':id')
-  update(
-    @Param('id') id: string,
-    @Body() dto: UpdateBlockDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.service.update(id, dto, userId);
+  async update(@Param('id') id: string, @Body() dto: UpdateBlockDto, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'write');
+    return this.service.update(id, dto, user.id);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string, @CurrentUser('id') userId: string) {
-    return this.service.softDelete(id, userId);
+  async remove(@Param('id') id: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'write');
+    return this.service.softDelete(id, user.id);
   }
 
   @Get(':id/versions')
-  listVersions(@Param('id') id: string) {
+  async listVersions(@Param('id') id: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'read');
     return this.service.listVersions(id);
   }
 
   @Post(':id/versions')
-  saveVersion(
-    @Param('id') id: string,
-    @Body() dto: SaveVersionDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.service.saveVersion(id, dto, userId);
+  async saveVersion(@Param('id') id: string, @Body() dto: SaveVersionDto, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'write');
+    return this.service.saveVersion(id, dto, user.id);
   }
 
   @Patch(':id/restore/:versionNum')
-  restore(
-    @Param('id') id: string,
-    @Param('versionNum') versionNum: string,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.service.restoreVersion(id, parseInt(versionNum, 10), userId);
+  async restore(@Param('id') id: string, @Param('versionNum') versionNum: string, @CurrentUser() user: AccessUser) {
+    await this.access.assertBlock(id, user, 'write');
+    return this.service.restoreVersion(id, parseInt(versionNum, 10), user.id);
   }
 }

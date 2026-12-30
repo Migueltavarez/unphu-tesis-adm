@@ -158,7 +158,7 @@ export class ExtensionsService {
     const open = await this.prisma.extensionRequest.count({ where: { thesisWorkId, status: { in: OPEN_EXTENSION } } });
     if (open > 0) throw new BadRequestException('Ya tienes una solicitud de prórroga en trámite');
     if (dto.documentId) {
-      const doc = await this.prisma.document.findFirst({ where: { id: dto.documentId, thesisWorkId } });
+      const doc = await this.prisma.document.findFirst({ where: { id: dto.documentId, thesisWorkId, archivedAt: null } });
       if (!doc) throw new BadRequestException('El documento de respaldo no pertenece a este trabajo');
     }
 

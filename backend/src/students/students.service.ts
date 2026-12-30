@@ -1,8 +1,15 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
-import { IsString, IsInt, IsUUID, IsOptional, IsNumber, Min, Max } from 'class-validator';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { IsIn, IsString, IsInt, IsUUID, IsOptional, IsNumber, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { PageDto, pageArgs, paged } from '../common/dto/page.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RiskService } from '../risk/risk.service';
+
+export class ListStudentsDto extends PageDto {
+  @IsOptional() @IsString() careerId?: string;
+  @IsOptional() @IsIn(['true', 'false']) eligible?: 'true' | 'false';
+}
 
 export class CreateStudentProfileDto {
   @ApiProperty() @IsString() matricula: string;
@@ -59,6 +66,13 @@ export class StudentsService {
     const student = await this.prisma.student.findUnique({ where: { userId } });
     if (!student) throw new NotFoundException('Perfil de estudiante no encontrado');
 
+    // Registro validó la elegibilidad con estos datos: cambiarlos después la dejaría sin sustento.
+    const changed = (['matricula', 'careerId', 'creditsApproved', 'gpa'] as const)
+      .some((field) => dto[field] !== undefined && String(dto[field]) !== String(student[field]));
+    if (student.isEligible && changed) {
+      throw new ForbiddenException('Tus datos académicos ya fueron validados. Pide a Registro que los corrija');
+    }
+
     if (dto.matricula && dto.matricula !== student.matricula) {
       const dup = await this.prisma.student.findUnique({ where: { matricula: dto.matricula } });
       if (dup) throw new ConflictException('La matrícula ya está registrada');
@@ -80,9 +94,9 @@ export class StudentsService {
     });
   }
 
-  async findAll(careerId?: string, search?: string) {
-    const where: any = {};
-    if (careerId) where.careerId = careerId;
+  async findAll(query: ListStudentsDto) {
+    const { careerId, eligible, search } = query;
+    const where: Prisma.StudentWhereInput = { careerId, isEligible: eligible && eligible === 'true' };
     if (search) {
       where.OR = [
         { matricula: { contains: search, mode: 'insensitive' } },
@@ -92,15 +106,20 @@ export class StudentsService {
       ];
     }
 
-    return this.prisma.student.findMany({
-      where,
-      include: {
-        user: { select: { firstName: true, lastName: true, email: true, phone: true, lastLogin: true } },
-        career: true,
-        _count: { select: { thesisWorks: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.student.findMany({
+        where,
+        include: {
+          user: { select: { firstName: true, lastName: true, email: true, phone: true, lastLogin: true } },
+          career: true,
+          _count: { select: { thesisWorks: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.student.count({ where }),
+    ]);
+    return paged(data, total, query);
   }
 
   async findOne(id: string) {
@@ -129,7 +148,7 @@ export class StudentsService {
             career: true,
             payment: true,
             advances: { orderBy: { version: 'desc' }, take: 3 },
-            documents: { orderBy: { createdAt: 'desc' } },
+            documents: { where: { archivedAt: null }, orderBy: { createdAt: 'desc' } },
             advisor: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
             statusHistory: { orderBy: { createdAt: 'asc' } },
             presentation: { include: { grades: { orderBy: { createdAt: 'asc' } } } },

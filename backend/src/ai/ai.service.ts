@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,6 +66,7 @@ function tiptapToText(node: any): string {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
   private client: Anthropic | null = null;
 
   constructor(
@@ -101,29 +102,36 @@ export class AiService {
 
     const contentJson = node.blocks[0]?.content as any ?? null;
     const contentText = tiptapToText(contentJson).substring(0, 4000);
-    const prompt = NODE_PROMPTS[action]?.(node.name, contentText);
+    const prompt = Object.keys(NODE_PROMPTS).includes(action) ? NODE_PROMPTS[action](node.name, contentText) : undefined;
 
     if (!prompt) throw new NotFoundException(`Acción "${action}" no reconocida`);
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.flushHeaders();
-
-    const stream = await this.client.messages.stream({
+    const stream = this.client.messages.stream({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 1024,
       messages: [{ role: 'user', content: prompt }],
     });
+    // Si el estudiante cierra la página, no se sigue generando (ni pagando) la respuesta.
+    res.on('close', () => stream.abort());
 
-    for await (const chunk of stream) {
-      if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-        res.write(`data: ${JSON.stringify({ text: chunk.delta.text })}\n\n`);
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    try {
+      for await (const chunk of stream) {
+        if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
+          res.write(`data: ${JSON.stringify({ text: chunk.delta.text })}\n\n`);
+        }
       }
+      res.write('data: [DONE]\n\n');
+    } catch (error) {
+      if (res.destroyed) return;
+      // Las cabeceras ya salieron: el error viaja como un evento más.
+      this.logger.error(`El asistente falló: ${(error as Error).message}`);
+      res.write(`data: ${JSON.stringify({ error: 'El asistente no pudo responder. Inténtalo de nuevo en unos minutos.' })}\n\n`);
     }
-
-    res.write('data: [DONE]\n\n');
     res.end();
   }
 }

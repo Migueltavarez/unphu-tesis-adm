@@ -5,15 +5,23 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as bcrypt from 'bcryptjs';
-import { v4 as uuidv4 } from 'uuid';
+import { createHash, randomBytes } from 'crypto';
 import { addHours } from 'date-fns';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto, RegisterDto, ForgotPasswordDto, ResetPasswordDto, ChangePasswordDto } from './dto/auth.dto';
-import { UserRole, AuditAction } from '@prisma/client';
+import { UserRole, AuditAction, User } from '@prisma/client';
+
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/** Los enlaces de un solo uso viajan por correo; en la base solo queda su huella. */
+const newToken = () => randomBytes(32).toString('hex');
+const fingerprint = (token: string) => createHash('sha256').update(token).digest('hex');
+
+type SessionUser = Pick<User, 'id' | 'email' | 'role' | 'tokenVersion'>;
 
 @Injectable()
 export class AuthService {
@@ -25,7 +33,7 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto, ip?: string, userAgent?: string) {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const user = await this.findByEmail(dto.email);
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Credenciales inválidas');
@@ -43,7 +51,7 @@ export class AuthService {
 
     await this.createAuditLog(user.id, AuditAction.LOGIN, 'User', user.id, ip, userAgent);
 
-    const tokens = await this.generateTokens(user.id, user.email, user.role);
+    const tokens = await this.generateTokens(user);
 
     return {
       user: {
@@ -58,29 +66,29 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    const existingUser = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const existingUser = await this.findByEmail(dto.email);
     if (existingUser) {
       throw new ConflictException('El correo ya está registrado');
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
-    const verifyToken = uuidv4();
+    const verifyToken = newToken();
 
     const user = await this.prisma.user.create({
       data: {
-        email: dto.email,
+        email: normalizeEmail(dto.email),
         password: hashedPassword,
         firstName: dto.firstName,
         lastName: dto.lastName,
         phone: dto.phone,
         role: UserRole.STUDENT,
-        emailVerifyToken: verifyToken,
+        emailVerifyToken: fingerprint(verifyToken),
       },
     });
 
     this.eventEmitter.emit('user.registered', { user, verifyToken });
 
-    const tokens = await this.generateTokens(user.id, user.email, user.role);
+    const tokens = await this.generateTokens(user);
 
     return {
       user: {
@@ -95,16 +103,16 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (!user) return { message: 'Si el correo existe, recibirás un enlace de recuperación' };
+    const user = await this.findByEmail(dto.email);
+    if (!user?.isActive) return { message: 'Si el correo existe, recibirás un enlace de recuperación' };
 
-    const resetToken = uuidv4();
+    const resetToken = newToken();
     const resetExpires = addHours(new Date(), 2);
 
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        resetPasswordToken: resetToken,
+        resetPasswordToken: fingerprint(resetToken),
         resetPasswordExpires: resetExpires,
       },
     });
@@ -117,7 +125,8 @@ export class AuthService {
   async resetPassword(dto: ResetPasswordDto) {
     const user = await this.prisma.user.findFirst({
       where: {
-        resetPasswordToken: dto.token,
+        resetPasswordToken: fingerprint(dto.token),
+        isActive: true,
         resetPasswordExpires: { gt: new Date() },
       },
     });
@@ -134,8 +143,10 @@ export class AuthService {
         password: hashedPassword,
         resetPasswordToken: null,
         resetPasswordExpires: null,
+        tokenVersion: { increment: 1 }, // cierra las sesiones abiertas
       },
     });
+    await this.createAuditLog(user.id, AuditAction.UPDATE, 'User.password', user.id);
 
     return { message: 'Contraseña actualizada exitosamente' };
   }
@@ -146,8 +157,8 @@ export class AuthService {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
       });
       const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-      if (!user || !user.isActive) throw new UnauthorizedException('Usuario inactivo');
-      return this.generateTokens(user.id, user.email, user.role);
+      if (!user?.isActive || (payload.v ?? 0) !== user.tokenVersion) throw new UnauthorizedException('Sesión cerrada');
+      return this.generateTokens(user);
     } catch {
       throw new UnauthorizedException('Refresh token inválido o expirado');
     }
@@ -161,17 +172,37 @@ export class AuthService {
     if (!isValid) throw new UnauthorizedException('Contraseña actual incorrecta');
 
     const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
-    await this.prisma.user.update({
+    // Las demás sesiones se cierran; esta continúa con los tokens nuevos.
+    const updated = await this.prisma.user.update({
       where: { id: userId },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, tokenVersion: { increment: 1 } },
     });
+    await this.createAuditLog(userId, AuditAction.UPDATE, 'User.password', userId);
 
-    return { message: 'Contraseña actualizada exitosamente' };
+    return { message: 'Contraseña actualizada exitosamente', ...(await this.generateTokens(updated)) };
+  }
+
+  /** Cierra la sesión en todos los dispositivos. */
+  async logoutAll(userId: string, ip?: string, userAgent?: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
+    await this.createAuditLog(userId, AuditAction.LOGOUT, 'User', userId, ip, userAgent);
+    return { message: 'Se cerraron todas tus sesiones' };
+  }
+
+  async resendVerification(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    if (user.emailVerified) throw new BadRequestException('Tu correo ya está verificado');
+    const verifyToken = newToken();
+    await this.prisma.user.update({ where: { id: userId }, data: { emailVerifyToken: fingerprint(verifyToken) } });
+    this.eventEmitter.emit('user.verify-email', { user, verifyToken });
+    return { message: 'Te enviamos un enlace nuevo a tu correo' };
   }
 
   async verifyEmail(token: string) {
     const user = await this.prisma.user.findFirst({
-      where: { emailVerifyToken: token },
+      // Los enlaces enviados antes de este cambio se guardaron sin huella.
+      where: { emailVerifyToken: { in: [fingerprint(token), token] } },
     });
 
     if (!user) throw new BadRequestException('Token de verificación inválido');
@@ -208,17 +239,22 @@ export class AuthService {
     return user;
   }
 
-  private async generateTokens(userId: string, email: string, role: string) {
-    const payload = { sub: userId, email, role };
+  /** Sin distinguir mayúsculas: hay cuentas creadas antes de normalizar el correo. */
+  private findByEmail(email: string) {
+    return this.prisma.user.findFirst({ where: { email: { equals: normalizeEmail(email), mode: 'insensitive' } } });
+  }
+
+  private async generateTokens(user: SessionUser) {
+    const payload = { sub: user.id, email: user.email, role: user.role, v: user.tokenVersion };
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_SECRET'),
-        expiresIn: this.configService.get<string>('JWT_EXPIRES_IN', '7d'),
+        expiresIn: this.configService.get<JwtSignOptions['expiresIn']>('JWT_EXPIRES_IN', '30m'),
       }),
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-        expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '30d'),
+        expiresIn: this.configService.get<JwtSignOptions['expiresIn']>('JWT_REFRESH_EXPIRES_IN', '30d'),
       }),
     ]);
 

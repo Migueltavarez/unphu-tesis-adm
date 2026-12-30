@@ -1,11 +1,22 @@
 'use client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'react-hot-toast';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import toast, { Toaster } from 'react-hot-toast';
 import { useState } from 'react';
+import { apiErrorMessage } from '@/lib/utils';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1 } } }),
+    () => new QueryClient({
+      defaultOptions: { queries: { staleTime: 60_000, retry: 1 } },
+      // Ninguna acción falla en silencio: si la pantalla no muestra el error, sale aquí.
+      mutationCache: new MutationCache({
+        onError: (error, _variables, _context, mutation) => {
+          if (!mutation.options.onError && !mutation.meta?.inlineError) {
+            toast.error(apiErrorMessage(error, 'No se pudo completar la acción. Inténtalo de nuevo.'));
+          }
+        },
+      }),
+    }),
   );
 
   return (

@@ -1,6 +1,10 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
+import { ThesisStatus } from '@/types';
+import { STATUS_LABELS } from '@/lib/utils';
+import PrintButton from '@/components/ui/PrintButton';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
@@ -38,7 +42,9 @@ const SECTION_STATUS_LABELS: Record<string, string> = {
   RETURNED: 'Devuelta',
   APPROVED: 'Aprobada',
 };
-const SECTION_COLORS = ['#94a3b8', '#60a5fa', '#fbbf24', '#f87171', '#34d399'];
+const SECTION_COLORS: Record<string, string> = {
+  DRAFT: '#94a3b8', IN_PROGRESS: '#60a5fa', PENDING_REVIEW: '#fbbf24', RETURNED: '#f87171', APPROVED: '#34d399',
+};
 
 export default function CoordinatorAnalyticsPage() {
   const { data: metrics, isLoading } = useQuery({
@@ -56,7 +62,7 @@ export default function CoordinatorAnalyticsPage() {
   }
 
   const statusData = (metrics?.byStatus ?? []).map((s: any) => ({
-    name: STATUS_GROUPS[s.status]?.label ?? s.status,
+    name: STATUS_LABELS[s.status as ThesisStatus] ?? s.status,
     value: s._count,
     color: STATUS_GROUPS[s.status]?.color ?? '#94a3b8',
   })).sort((a: any, b: any) => b.value - a.value);
@@ -67,19 +73,22 @@ export default function CoordinatorAnalyticsPage() {
     count: c.count,
   })).sort((a: any, b: any) => b.count - a.count);
 
-  const sectionPieData = (metrics?.sections?.byStatus ?? []).map((s: any, i: number) => ({
+  const sectionPieData = (metrics?.sections?.byStatus ?? []).map((s: any) => ({
     name: SECTION_STATUS_LABELS[s.status] ?? s.status,
     value: s.count,
-    color: SECTION_COLORS[i % SECTION_COLORS.length],
+    color: SECTION_COLORS[s.status] ?? '#cbd5e1',
   }));
 
   const active = metrics?.funnel?.[1]?.count ?? 0;
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Analytics del programa</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Métricas en tiempo real de trabajos de grado</p>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Analíticas del programa</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Estado actual de los trabajos de grado</p>
+        </div>
+        <PrintButton />
       </div>
 
       {/* KPI Cards */}
@@ -111,20 +120,20 @@ export default function CoordinatorAnalyticsPage() {
       </div>
 
       {/* Funnel */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Embudo de progreso</h2>
-        <div className="flex items-end gap-2">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
+        <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Trabajos por etapa</h2>
+        <div className="flex items-end gap-2 overflow-x-auto">
           {(metrics?.funnel ?? []).map((stage: any, i: number) => {
             const max = metrics?.funnel?.[0]?.count || 1;
             const pct = Math.round((stage.count / max) * 100);
             const colors = ['bg-slate-400', 'bg-blue-400', 'bg-blue-500', 'bg-violet-500', 'bg-emerald-500', 'bg-emerald-700'];
             return (
-              <div key={stage.stage} className="flex-1 flex flex-col items-center gap-2">
+              <div key={stage.stage} className="flex-1 min-w-[4.5rem] flex flex-col items-center gap-2">
                 <span className="text-lg font-bold text-gray-900 dark:text-white">{stage.count}</span>
-                <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-t-sm" style={{ height: 120 }}>
+                <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-t-sm flex items-end" style={{ height: 120 }}>
                   <div
                     className={`w-full ${colors[i]} rounded-t-sm transition-all`}
-                    style={{ height: `${pct}%`, marginTop: `${100 - pct}%` }}
+                    style={{ height: `${pct}%` }}
                   />
                 </div>
                 <span className="text-xs text-gray-500 dark:text-gray-400 text-center leading-tight">{stage.stage}</span>
@@ -134,9 +143,9 @@ export default function CoordinatorAnalyticsPage() {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* By career */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Trabajos por carrera</h2>
           {careerData.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8">Sin datos</p>
@@ -156,7 +165,7 @@ export default function CoordinatorAnalyticsPage() {
         </div>
 
         {/* Section status pie */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-1">Estado de secciones</h2>
           <p className="text-xs text-gray-400 mb-4">
             {metrics?.sections?.approved ?? 0} de {metrics?.sections?.total ?? 0} secciones aprobadas
@@ -180,7 +189,7 @@ export default function CoordinatorAnalyticsPage() {
       </div>
 
       {/* By status breakdown */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
         <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Distribución por estado</h2>
         <div className="space-y-2">
           {statusData.filter((s: any) => s.value > 0).map((s: any) => {
@@ -197,6 +206,8 @@ export default function CoordinatorAnalyticsPage() {
           })}
         </div>
       </div>
+
+      <ProcessInsights show={['stages', 'advisors']} />
     </div>
   );
 }

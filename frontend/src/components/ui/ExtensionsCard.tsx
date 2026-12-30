@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { AlertTriangle, CalendarClock, FileText, Paperclip } from 'lucide-react';
 import { documentsApi, extensionsApi } from '@/lib/api';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatDate, openInNewTab } from '@/lib/utils';
 import { ExtensionList, ExtensionRequestItem, ExtensionStatus } from '@/types';
 
 const STATUS: Record<ExtensionStatus, { label: string; pill: string }> = {
@@ -79,14 +79,7 @@ export default function ExtensionsCard({ workId }: { workId: string }) {
     onError: (e) => toast.error(errMsg(e, 'No se pudo registrar la decisión')),
   });
 
-  const download = async (docId: string) => {
-    try {
-      const { url } = await documentsApi.download(workId, docId);
-      window.open(url, '_blank', 'noopener');
-    } catch (e) {
-      toast.error(errMsg(e, 'No se pudo abrir el documento'));
-    }
-  };
+  const download = (docId: string) => openInNewTab(() => documentsApi.download(workId, docId), 'No se pudo abrir el documento');
 
   if (isLoading || !data) {
     return (

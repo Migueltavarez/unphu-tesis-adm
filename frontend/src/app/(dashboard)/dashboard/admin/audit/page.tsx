@@ -66,7 +66,7 @@ export default function AdminAuditPage() {
             <p className="text-sm">No hay registros de auditoría</p>
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Acción</th>
@@ -94,7 +94,7 @@ export default function AdminAuditPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">

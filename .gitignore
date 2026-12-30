@@ -48,3 +48,11 @@ coverage/
 
 # ── TypeScript cache ──────────────────────────────────────
 *.tsbuildinfo
+backend/storage/
+
+# ── Playwright ───────────────────────────────────────────
+frontend/test-results/
+frontend/playwright-report/
+
+# ── Copias de seguridad (datos personales) ───────────────
+respaldos/

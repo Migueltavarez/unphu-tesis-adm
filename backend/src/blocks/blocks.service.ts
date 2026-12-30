@@ -65,7 +65,7 @@ export class BlocksService {
     return block;
   }
 
-  async update(id: string, dto: UpdateBlockDto, authorId: string) {
+  async update(id: string, dto: UpdateBlockDto, _authorId: string) {
     const block = await this.findOne(id);
     const node = await this.prisma.documentNode.findUnique({ where: { id: block.nodeId } });
 
@@ -106,10 +106,11 @@ export class BlocksService {
     return this.prisma.block.update({ where: { id }, data: { isDeleted: true } });
   }
 
-  async reorder(items: { id: string; order: number }[]) {
-    await Promise.all(
+  /** Solo reordena bloques del nodo indicado: los ids ajenos se ignoran. */
+  async reorder(nodeId: string, items: { id: string; order: number }[]) {
+    await this.prisma.$transaction(
       items.map((item) =>
-        this.prisma.block.update({ where: { id: item.id }, data: { order: item.order } }),
+        this.prisma.block.updateMany({ where: { id: item.id, nodeId }, data: { order: item.order } }),
       ),
     );
     return { success: true };
@@ -135,6 +136,10 @@ export class BlocksService {
     if (!version) throw new NotFoundException('Versión no encontrada');
 
     const block = await this.findOne(blockId);
+    const node = await this.prisma.documentNode.findUnique({ where: { id: block.nodeId } });
+    if (node && ['APPROVED', 'PUBLISHED'].includes(node.status)) {
+      throw new ForbiddenException('No se puede restaurar bloques en un nodo aprobado');
+    }
     await this.createVersion(blockId, block.content as any, block.wordCount, authorId, 'AUTO', `Antes de restaurar a v${versionNum}`);
 
     return this.prisma.block.update({

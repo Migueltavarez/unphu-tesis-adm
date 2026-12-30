@@ -7,6 +7,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditAction, FeedbackSeverity, FeedbackStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ThesisAccessService } from '../common/access/thesis-access.service';
 import { AuditService } from '../audit/audit.service';
 import { FeedbackItemInputDto } from './feedback.dto';
 import { FeedbackAction, compareFeedback, nextFeedbackStatus, summarizeFeedback } from './feedback.rules';
@@ -21,6 +22,7 @@ export class FeedbackService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly events: EventEmitter2,
+    private readonly thesisAccess: ThesisAccessService,
   ) {}
 
   // ── Acceso ───────────────────────────────────────────────────────────────
@@ -39,6 +41,7 @@ export class FeedbackService {
     if (!isOwner && !isAdvisor && !READ_STAFF.includes(role)) {
       throw new ForbiddenException('No tienes acceso a este trabajo');
     }
+    await this.thesisAccess.assertIfJuror(thesisWorkId, userId, role);
     const canManage = isAdvisor || role === UserRole.COORDINATOR || role === UserRole.ADMIN;
     return { isOwner, isAdvisor, canManage, studentUserId: work.student?.userId ?? null };
   }

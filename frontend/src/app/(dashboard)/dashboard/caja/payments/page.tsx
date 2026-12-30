@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import PendingDocuments from '@/components/ui/PendingDocuments';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { paymentsApi, thesisApi } from '@/lib/api';
 import { CheckCircle, XCircle, CreditCard, Download } from 'lucide-react';
@@ -59,6 +60,8 @@ export default function CajaPaymentsPage() {
           <Download className="w-4 h-4" /> Exportar CSV
         </button>
       </div>
+
+      <PendingDocuments />
 
       {/* Pending payments */}
       <section>
@@ -120,7 +123,8 @@ export default function CajaPaymentsPage() {
                     </button>
                     <button
                       onClick={() => {
-                        const reason = notes[w.id] || 'Devuelto a Cobros';
+                        const reason = notes[w.id]?.trim();
+                        if (!reason || reason.length < 10) { toast.error('Escribe en la nota por qué lo devuelves (mínimo 10 caracteres)'); return; }
                         rejectMutation.mutate({ id: w.id, reason });
                       }}
                       disabled={rejectMutation.isPending}

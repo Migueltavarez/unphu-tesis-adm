@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Param, Query, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { RepositoryService, RepositoryQueryDto } from './repository.service';
 import { Public } from '../common/decorators/public.decorator';
@@ -25,9 +25,14 @@ export class RepositoryController {
   @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Ver detalle de proyecto publicado' })
-  async findOne(@Param('id') id: string) {
-    const work = await this.service.findOnePublished(id);
-    if (!work) throw new NotFoundException('Trabajo no encontrado o no publicado');
-    return work;
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.findOnePublished(id);
+  }
+
+  @Public()
+  @Get(':id/download')
+  @ApiOperation({ summary: 'Enlace temporal al documento final, si su descarga está autorizada' })
+  download(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.downloadUrl(id);
   }
 }

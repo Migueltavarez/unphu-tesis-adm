@@ -8,6 +8,7 @@ import {
   Query,
   Res,
   NotFoundException,
+  HttpCode,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -21,8 +22,13 @@ import {
   ChangeAdvisorDto,
   ThesisWorkQueryDto,
   SubmitProposalDto,
+  SubmitDraftDto,
+  PublicationAuthorizationDto,
+  BulkStatusDto,
+  BulkReminderDto,
 } from './dto/thesis-work.dto';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AccessUser, ThesisAccessService } from '../common/access/thesis-access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -33,6 +39,7 @@ export class ThesisWorksController {
   constructor(
     private readonly thesisWorksService: ThesisWorksService,
     private readonly prisma: PrismaService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   @Post()
@@ -70,38 +77,28 @@ export class ThesisWorksController {
 
   @Get('export')
   @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
-  @ApiOperation({ summary: 'Exportar trabajos de grado como CSV' })
-  async exportCsv(@Res() res: Response) {
-    const works = await this.prisma.thesisWork.findMany({
-      include: {
-        student: { include: { user: { select: { firstName: true, lastName: true, email: true } } } },
-        advisor: { include: { user: { select: { firstName: true, lastName: true } } } },
-        career: { select: { name: true, code: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Título', 'Tipo', 'Estado', 'Carrera', 'Estudiante', 'Matrícula', 'Email', 'Asesor', 'Año', 'Fecha creación'].join(',');
-    const rows = works.map((w) =>
-      [
-        escape(w.title),
-        escape(w.type),
-        escape(w.status),
-        escape(w.career?.name),
-        escape(`${w.student?.user?.firstName ?? ''} ${w.student?.user?.lastName ?? ''}`.trim()),
-        escape((w.student as any)?.matricula ?? ''),
-        escape(w.student?.user?.email ?? ''),
-        escape(`${w.advisor?.user?.firstName ?? ''} ${w.advisor?.user?.lastName ?? ''}`.trim()),
-        escape(w.year),
-        escape(w.createdAt.toISOString().slice(0, 10)),
-      ].join(','),
-    );
-
-    const csv = [header, ...rows].join('\n');
+  @ApiOperation({ summary: 'Exportar los trabajos como CSV, con los mismos filtros de la lista' })
+  async exportCsv(@Query() query: ThesisWorkQueryDto, @CurrentUser() user: AccessUser, @Res() res: Response) {
+    const csv = await this.thesisWorksService.exportCsv(query, user);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="trabajos-grado.csv"');
-    res.send('﻿' + csv);
+    res.send(csv);
+  }
+
+  @Post('bulk/status')
+  @HttpCode(200)
+  @Roles(UserRole.ADMIN, UserRole.COORDINATOR)
+  @ApiOperation({ summary: 'Mover varios trabajos a la misma etapa; cada uno valida sus requisitos' })
+  bulkStatus(@Body() dto: BulkStatusDto, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.bulkStatus(dto, user);
+  }
+
+  @Post('bulk/reminder')
+  @HttpCode(200)
+  @Roles(UserRole.ADMIN, UserRole.COORDINATOR, UserRole.DIRECTOR)
+  @ApiOperation({ summary: 'Enviar un recordatorio a los estudiantes de varios trabajos' })
+  bulkReminder(@Body() dto: BulkReminderDto, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.bulkReminder(dto, user);
   }
 
   @Get(':id')
@@ -116,13 +113,13 @@ export class ThesisWorksController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar datos del trabajo de grado' })
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateThesisWorkDto,
-    @CurrentUser('id') userId: string,
-    @CurrentUser('role') role: UserRole,
+    @CurrentUser() user: AccessUser,
   ) {
-    return this.thesisWorksService.update(id, dto, userId, role);
+    await this.access.assertThesis(id, user, 'review');
+    return this.thesisWorksService.update(id, dto, user.id, user.role);
   }
 
   @Patch(':id/status')
@@ -141,6 +138,30 @@ export class ThesisWorksController {
     @CurrentUser('role') role: UserRole,
   ) {
     return this.thesisWorksService.updateStatus(id, dto, userId, role);
+  }
+
+  @Get(':id/transitions')
+  @ApiOperation({ summary: 'Cambios de estado que puede hacer el usuario y requisitos que faltan' })
+  transitions(@Param('id') id: string, @CurrentUser() user: AccessUser) {
+    return this.thesisWorksService.transitions(id, user);
+  }
+
+  @Post(':id/submit-draft')
+  @Roles(UserRole.STUDENT)
+  @ApiOperation({ summary: 'Estudiante envía el anteproyecto a Dirección' })
+  submitDraft(@Param('id') id: string, @Body() dto: SubmitDraftDto, @CurrentUser('id') userId: string) {
+    return this.thesisWorksService.submitDraft(id, userId, dto.notes);
+  }
+
+  @Patch(':id/publication-authorization')
+  @Roles(UserRole.STUDENT)
+  @ApiOperation({ summary: 'El autor autoriza (o retira) la publicación de su trabajo' })
+  authorizePublication(
+    @Param('id') id: string,
+    @Body() dto: PublicationAuthorizationDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.thesisWorksService.authorizePublication(id, userId, dto.authorized);
   }
 
   @Patch(':id/submit-proposal')

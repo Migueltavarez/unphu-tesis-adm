@@ -117,6 +117,12 @@ enum FeedbackStatus {
   VERIFIED // el asesor confirmó la corrección
 }
 
+enum DocumentReviewStatus {
+  PENDING // subido, espera revisión
+  APPROVED
+  CHANGES_REQUESTED // el estudiante debe subir una versión nueva
+}
+
 enum NotificationChannel {
   EMAIL
   IN_APP
@@ -198,17 +204,20 @@ model User {
   resetPasswordToken   String?   @unique
   resetPasswordExpires DateTime?
   lastLogin            DateTime?
+  tokenVersion         Int       @default(0) // sube al cambiar la clave o cerrar todas las sesiones: invalida los tokens anteriores
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  student         Student?
-  advisor         Advisor?
-  auditLogs       AuditLog[]
-  notifications   Notification[]
-  messages        Message[]
-  advanceComments AdvanceComment[]
-  templates       DocumentTemplate[]
-  feedbackItems   FeedbackItem[]     @relation("FeedbackAuthor")
+  student          Student?
+  advisor          Advisor?
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  messages         Message[]
+  advanceComments  AdvanceComment[]
+  templates        DocumentTemplate[]
+  feedbackItems    FeedbackItem[]      @relation("FeedbackAuthor")
+  juryDuties       PresentationJuror[]
+  documentComments DocumentComment[]
 
   @@map("users")
 }
@@ -258,13 +267,15 @@ model Student {
 // ─── Asesor ──────────────────────────────────────────────────
 
 model Advisor {
-  id          String   @id @default(uuid())
-  userId      String   @unique
-  department  String?
-  specialties String[]
-  maxWorkload Int      @default(5)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  department   String?
+  specialties  String[]
+  maxWorkload  Int      @default(5)
+  // Horario semanal para reuniones: [{ day: 1-7 (lunes = 1), from: '14:00', to: '16:00' }]
+  availability Json     @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   thesisWorks ThesisWork[]
@@ -277,24 +288,26 @@ model Advisor {
 // ─── Trabajo de Grado ────────────────────────────────────────
 
 model ThesisWork {
-  id              String       @id @default(uuid())
-  studentId       String
-  advisorId       String?
-  careerId        String
-  title           String
-  type            WorkType
-  status          ThesisStatus @default(POSTULATION)
-  abstract        String?      @db.Text
-  keywords        String[]
-  year            Int?
-  firma           String? // Firma digital del estudiante en la propuesta
-  definitiveTopic String? // Tema definitivo acordado en reunión con Director
-  submittedAt     DateTime     @default(now())
-  approvedAt      DateTime?
-  publishedAt     DateTime?
-  rejectionReason String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  id                        String       @id @default(uuid())
+  studentId                 String
+  advisorId                 String?
+  careerId                  String
+  title                     String
+  type                      WorkType
+  status                    ThesisStatus @default(POSTULATION)
+  abstract                  String?      @db.Text
+  keywords                  String[]
+  year                      Int?
+  firma                     String? // Firma digital del estudiante en la propuesta
+  definitiveTopic           String? // Tema definitivo acordado en reunión con Director
+  submittedAt               DateTime     @default(now())
+  approvedAt                DateTime?
+  publishedAt               DateTime?
+  rejectionReason           String?
+  publicationAuthorizedAt   DateTime? // el autor autoriza que el trabajo sea público
+  publicationAuthorizedById String?
+  createdAt                 DateTime     @default(now())
+  updatedAt                 DateTime     @updatedAt
 
   student           Student            @relation(fields: [studentId], references: [id])
   advisor           Advisor?           @relation(fields: [advisorId], references: [id])
@@ -572,21 +585,32 @@ model AdvisorChange {
 
 // ─── Reunión ─────────────────────────────────────────────────
 
+enum MeetingStatus {
+  REQUESTED // la pidió el estudiante y falta la respuesta
+  CONFIRMED
+  DECLINED
+  CANCELLED
+}
+
 model Meeting {
-  id           String   @id @default(uuid())
+  id           String        @id @default(uuid())
   thesisWorkId String
   scheduledAt  DateTime
   location     String?
   virtualLink  String?
-  agenda       String?  @db.Text
-  notes        String?  @db.Text
+  agenda       String?       @db.Text
+  notes        String?       @db.Text
   attendees    String[]
-  completed    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  completed    Boolean       @default(false)
+  status       MeetingStatus @default(CONFIRMED)
+  createdById  String?
+  reply        String?       @db.Text // motivo al rechazar o cancelar
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   thesisWork ThesisWork @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
 
+  @@index([thesisWorkId, status])
   @@map("meetings")
 }
 
@@ -598,17 +622,33 @@ model Presentation {
   scheduledAt  DateTime
   location     String?
   virtualLink  String?
-  juryMembers  String[]
+  juryMembers  String[] // nombres para mostrar; quién puede calificar lo define `jurors`
   notes        String?
   completed    Boolean   @default(false)
   completedAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  thesisWork ThesisWork @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
+  thesisWork ThesisWork          @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
   grades     Grade[]
+  jurors     PresentationJuror[]
 
   @@map("presentations")
+}
+
+// Jurado asignado a una presentación. Solo estas cuentas pueden calificar.
+model PresentationJuror {
+  id             String   @id @default(uuid())
+  presentationId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  presentation Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@unique([presentationId, userId])
+  @@index([userId])
+  @@map("presentation_jurors")
 }
 
 // ─── Calificación ────────────────────────────────────────────
@@ -637,7 +677,7 @@ model Grade {
 // ─── Documento ───────────────────────────────────────────────
 
 model Document {
-  id           String       @id @default(uuid())
+  id           String               @id @default(uuid())
   thesisWorkId String
   type         DocumentType
   name         String
@@ -646,14 +686,43 @@ model Document {
   fileSize     Int?
   mimeType     String?
   uploadedById String
-  isPublic     Boolean      @default(false)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  isPublic     Boolean              @default(false)
+  // Versionado: todas las versiones de un documento comparten seriesId y
+  // ninguna se sobrescribe. "Eliminar" solo archiva (archivedAt).
+  seriesId     String               @default(uuid())
+  version      Int                  @default(1)
+  changeNote   String?
+  reviewStatus DocumentReviewStatus @default(PENDING)
+  reviewNote   String?              @db.Text
+  reviewedById String?
+  reviewedAt   DateTime?
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
 
   thesisWork        ThesisWork         @relation(fields: [thesisWorkId], references: [id], onDelete: Cascade)
   extensionRequests ExtensionRequest[]
+  comments          DocumentComment[]
 
+  @@unique([seriesId, version])
+  @@index([thesisWorkId, type])
   @@map("documents")
+}
+
+// Comentarios por documento. Cada uno queda ligado a la versión que comenta.
+model DocumentComment {
+  id         String   @id @default(uuid())
+  documentId String
+  authorId   String
+  content    String   @db.Text
+  createdAt  DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  author   User     @relation(fields: [authorId], references: [id])
+
+  @@index([documentId])
+  @@map("document_comments")
 }
 
 // ─── Notificación ────────────────────────────────────────────

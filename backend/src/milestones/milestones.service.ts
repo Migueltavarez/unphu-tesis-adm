@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CLOSED_STATUSES } from '../risk/risk.rules';
 import { DEFAULT_PLAN, evaluateMilestones, flowIndex } from './milestone-plan';
+import { ThesisAccessService } from '../common/access/thesis-access.service';
 import { UpdateMilestonePlanDto } from './milestones.dto';
 
 const DAY_MS = 86_400_000;
@@ -26,6 +27,7 @@ export class MilestonesService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly access: ThesisAccessService,
   ) {}
 
   // ── Arranque: garantiza planes y genera hitos de trabajos previos ───────
@@ -252,6 +254,7 @@ export class MilestonesService implements OnApplicationBootstrap {
       },
     });
     if (!work) throw new NotFoundException('Trabajo de grado no encontrado');
+    await this.access.assertIfJuror(work.id, userId, role);
     if (STAFF_ROLES.includes(role)) return work;
     if (role === UserRole.STUDENT && work.student?.userId === userId) return work;
     if (role === UserRole.ADVISOR && work.advisor?.userId === userId) return work;

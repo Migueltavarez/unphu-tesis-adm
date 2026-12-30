@@ -1,6 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi, repositoryApi } from '@/lib/api';
+import PrintButton from '@/components/ui/PrintButton';
 import StatusBadge from '@/components/ui/StatusBadge';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -21,6 +22,7 @@ export default function AdminMetricsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Reportes y Métricas</h1>
           <p className="text-gray-500 text-sm mt-1">Estadísticas generales del sistema de gestión de tesis</p>
         </div>
+        <PrintButton />
         <button
           onClick={() => thesisApi.exportCsv()}
           className="flex items-center gap-2 px-4 py-2 bg-unphu-800 text-white rounded-lg hover:bg-unphu-700 transition-colors text-sm font-medium"

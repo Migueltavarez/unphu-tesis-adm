@@ -12,7 +12,6 @@ import {
   UpdateDocumentNodeDto,
   MoveNodeDto,
   AddCommentDto,
-  TransitionDto,
   SaveNodeVersionDto,
 } from './dto/document-node.dto';
 
@@ -32,6 +31,8 @@ const VALID_TRANSITIONS: Record<string, ValidTransition[]> = {
   ],
   RETURNED: [
     { to: NodeStatus.IN_PROGRESS, roles: [UserRole.STUDENT] },
+    // Las correcciones pueden estar en otra sección o en un comentario: se reenvía sin forzar un cambio aquí.
+    { to: NodeStatus.PENDING_REVIEW, roles: [UserRole.STUDENT] },
   ],
   APPROVED: [
     { to: NodeStatus.IN_PROGRESS, roles: [UserRole.COORDINATOR, UserRole.ADMIN] },
@@ -102,7 +103,7 @@ export class DocumentNodesService {
     return node;
   }
 
-  async create(documentId: string, dto: CreateDocumentNodeDto, userId: string) {
+  async create(documentId: string, dto: CreateDocumentNodeDto, _userId: string) {
     const doc = await this.prisma.thesisDocument.findUnique({ where: { id: documentId } });
     if (!doc) throw new NotFoundException('Documento no encontrado');
 
@@ -151,6 +152,13 @@ export class DocumentNodesService {
   async move(id: string, dto: MoveNodeDto) {
     const node = await this.assertExists(id);
     if (dto.parentId === id) throw new BadRequestException('Un nodo no puede ser su propio padre');
+    if (dto.parentId) {
+      const parent = await this.prisma.documentNode.findFirst({
+        where: { id: dto.parentId, documentId: node.documentId },
+        select: { id: true },
+      });
+      if (!parent) throw new BadRequestException('Nodo padre no encontrado en este documento');
+    }
     return this.prisma.documentNode.update({
       where: { id },
       data: {
@@ -160,16 +168,25 @@ export class DocumentNodesService {
     });
   }
 
+  /** Eliminar borra también versiones y comentarios: no se permite con trabajo revisado o secciones obligatorias. */
   async remove(id: string) {
-    await this.assertExists(id);
+    const node = await this.assertExists(id);
+    const [children, reviewed] = await Promise.all([
+      this.prisma.documentNode.count({ where: { parentId: id } }),
+      this.prisma.nodeStatusHistory.count({ where: { nodeId: id, toStatus: { in: [NodeStatus.PENDING_REVIEW, NodeStatus.APPROVED, NodeStatus.RETURNED] } } }),
+    ]);
+    if (node.isRequired) throw new BadRequestException('Esta sección es obligatoria y no se puede eliminar');
+    if (children) throw new BadRequestException('Mueve o elimina primero sus subsecciones');
+    if (reviewed) throw new BadRequestException('Esta sección ya se envió a revisión. Su historial debe conservarse');
     return this.prisma.documentNode.delete({ where: { id } });
   }
 
-  async reorder(items: { id: string; order: number }[]) {
-    await Promise.all(
+  /** Solo reordena nodos del documento indicado: los ids ajenos se ignoran. */
+  async reorder(documentId: string, items: { id: string; order: number }[]) {
+    await this.prisma.$transaction(
       items.map((item) =>
-        this.prisma.documentNode.update({
-          where: { id: item.id },
+        this.prisma.documentNode.updateMany({
+          where: { id: item.id, documentId },
           data: { order: item.order },
         }),
       ),
@@ -227,6 +244,9 @@ export class DocumentNodesService {
 
   async addComment(id: string, dto: AddCommentDto, userId: string, authorName: string) {
     await this.assertExists(id);
+    if (dto.parentId && !(await this.prisma.nodeComment.count({ where: { id: dto.parentId, nodeId: id } }))) {
+      throw new BadRequestException('El comentario al que respondes no pertenece a esta sección');
+    }
     return this.prisma.nodeComment.create({
       data: {
         nodeId: id,

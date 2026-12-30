@@ -1,10 +1,14 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { thesisApi, presentationsApi } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/utils';
+import DocumentsCard from '@/components/ui/DocumentsCard';
 import { useAuthStore } from '@/store/auth.store';
-import { GraduationCap, Star, CheckCircle } from 'lucide-react';
+import { GraduationCap, Star } from 'lucide-react';
 
 export default function JuradoWorkDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -39,16 +43,13 @@ export default function JuradoWorkDetailPage() {
     }
   }, [gradeForm.writtenGrade, gradeForm.oralGrade]);
 
-  const [submitted, setSubmitted] = useState(false);
-
   const gradeMutation = useMutation({
     mutationFn: (data: any) => presentationsApi.recordGrade(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['grades', id] });
       queryClient.invalidateQueries({ queryKey: ['thesis-work', id] });
       setGradeForm({ writtenGrade: '', oralGrade: '', finalGrade: '', observations: '' });
-      setSubmitted(true);
-      setTimeout(() => setSubmitted(false), 4000);
+      toast.success('Calificación registrada');
     },
   });
 
@@ -85,10 +86,10 @@ export default function JuradoWorkDetailPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <a href="/dashboard/jurado/works" className="text-sm text-unphu-600 hover:underline">← Volver</a>
+        <Link href="/dashboard/jurado/works" className="text-sm text-unphu-600 hover:underline">Volver a la lista</Link>
         <h1 className="text-2xl font-bold text-gray-900 mt-2">{work.title}</h1>
         <p className="text-gray-500 text-sm">
-          {work.student?.user?.firstName} {work.student?.user?.lastName} · {work.career?.name} · {work.type}
+          {work.student?.user?.firstName} {work.student?.user?.lastName} · {work.career?.name} · {work.type === 'TESIS' ? 'Tesis' : 'Monográfico'}
         </p>
       </div>
 
@@ -121,6 +122,8 @@ export default function JuradoWorkDetailPage() {
           <p className="text-sm text-gray-600 leading-relaxed">{work.abstract}</p>
         </div>
       )}
+
+      <DocumentsCard workId={id} />
 
       <div className="card p-5">
         <div className="flex items-center justify-between mb-4">
@@ -159,7 +162,7 @@ export default function JuradoWorkDetailPage() {
         )}
       </div>
 
-      {['PRESENTATION_SCHEDULED', 'PRESENTATION_DONE'].includes(work.status) && (
+      {['PRESENTATION_SCHEDULED', 'PRESENTATION_DONE', 'GRADED'].includes(work.status) && (
         <div className="card p-5">
           <h2 className="font-semibold text-gray-900 mb-1">Registrar calificación</h2>
 
@@ -171,12 +174,6 @@ export default function JuradoWorkDetailPage() {
           {alreadyGraded && (
             <div className="mb-4 flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
               Ya registraste una calificación para este trabajo.
-            </div>
-          )}
-
-          {submitted && (
-            <div className="mb-4 flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-sm">
-              <CheckCircle className="w-4 h-4" /> Calificación registrada exitosamente.
             </div>
           )}
 
@@ -212,12 +209,12 @@ export default function JuradoWorkDetailPage() {
                 placeholder="Comentarios sobre el trabajo..." rows={3} className="input resize-none" />
             </div>
             <button type="submit"
-              disabled={gradeMutation.isPending || !gradeForm.finalGrade}
+              disabled={gradeMutation.isPending || alreadyGraded || !gradeForm.finalGrade}
               className="px-6 py-2 bg-unphu-700 hover:bg-unphu-800 disabled:opacity-50 text-white text-sm font-medium rounded-lg">
               {gradeMutation.isPending ? 'Guardando...' : 'Registrar calificación'}
             </button>
             {gradeMutation.isError && (
-              <p className="text-sm text-red-600">Error al guardar. Intenta de nuevo.</p>
+              <p className="text-sm text-red-600">{apiErrorMessage(gradeMutation.error, 'Error al guardar. Intenta de nuevo.')}</p>
             )}
           </form>
         </div>

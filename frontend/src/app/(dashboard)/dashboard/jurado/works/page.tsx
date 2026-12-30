@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
 import { GraduationCap } from 'lucide-react';
@@ -28,7 +29,7 @@ export default function JuradoWorksPage() {
         <p className="text-gray-500 text-sm mt-1">Trabajos de grado asignados para evaluación por jurado</p>
       </div>
 
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit">
+      <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-lg w-fit">
         {STATUS_OPTIONS.map((s) => (
           <button key={s.value} onClick={() => setStatus(s.value)}
             className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${status === s.value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
@@ -71,10 +72,10 @@ export default function JuradoWorksPage() {
                       : w.status === 'PRESENTATION_DONE' ? 'Realizada'
                       : w.status === 'GRADED' ? 'Calificado' : w.status}
                   </span>
-                  <a href={`/dashboard/jurado/works/${w.id}`}
+                  <Link href={`/dashboard/jurado/works/${w.id}`}
                     className="px-3 py-1.5 bg-unphu-700 hover:bg-unphu-800 text-white text-xs font-medium rounded-lg">
                     Ver y calificar
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

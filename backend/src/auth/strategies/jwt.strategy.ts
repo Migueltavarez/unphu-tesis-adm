@@ -8,6 +8,8 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  /** Versión de sesión: cambia al cambiar la contraseña o cerrar todas las sesiones. */
+  v?: number;
   iat?: number;
   exp?: number;
 }
@@ -28,13 +30,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, role: true, isActive: true, firstName: true, lastName: true },
+      select: { id: true, email: true, role: true, isActive: true, firstName: true, lastName: true, tokenVersion: true },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Usuario no encontrado o inactivo');
     }
 
-    return user;
+    const { tokenVersion, ...session } = user;
+    if ((payload.v ?? 0) !== tokenVersion) throw new UnauthorizedException('La sesión se cerró. Inicia sesión de nuevo');
+
+    return session;
   }
 }

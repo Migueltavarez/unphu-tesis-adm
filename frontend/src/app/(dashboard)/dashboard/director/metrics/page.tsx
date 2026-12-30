@@ -1,6 +1,8 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { thesisApi } from '@/lib/api';
+import PrintButton from '@/components/ui/PrintButton';
+import ProcessInsights from '@/components/ui/ProcessInsights';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid,
@@ -38,10 +40,13 @@ export default function DirectorMetricsPage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Panel del Director</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Vista ejecutiva del programa de trabajos de grado</p>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Métricas</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Indicadores del programa de trabajos de grado</p>
+        </div>
+        <PrintButton />
       </div>
 
       {/* KPI row */}
@@ -66,8 +71,8 @@ export default function DirectorMetricsPage() {
       </div>
 
       {/* Funnel + Tasa */}
-      <div className="grid md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="md:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Embudo de progreso académico</h2>
           <div className="space-y-3">
             {(metrics?.funnel ?? []).map((stage: any, i: number) => {
@@ -110,8 +115,8 @@ export default function DirectorMetricsPage() {
       </div>
 
       {/* By year + by career */}
-      <div className="grid md:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Trabajos por año</h2>
           {byYear.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8">Sin datos</p>
@@ -128,7 +133,7 @@ export default function DirectorMetricsPage() {
           )}
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-5">Por carrera</h2>
           {careerData.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8">Sin datos</p>
@@ -146,8 +151,8 @@ export default function DirectorMetricsPage() {
       </div>
 
       {/* Grade stats + type */}
-      <div className="grid md:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Estadísticas de calificaciones</h2>
           {grades?.total > 0 ? (
             <>
@@ -170,7 +175,7 @@ export default function DirectorMetricsPage() {
           )}
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Por tipo de trabajo</h2>
           <div className="space-y-3 mt-2">
             {typeData.map((t: any) => {
@@ -190,6 +195,8 @@ export default function DirectorMetricsPage() {
           </div>
         </div>
       </div>
+
+      <ProcessInsights show={['stages', 'advisors']} />
     </div>
   );
 }

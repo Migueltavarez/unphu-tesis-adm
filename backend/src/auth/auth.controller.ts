@@ -37,12 +37,13 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login exitoso con tokens JWT' })
   @ApiResponse({ status: 401, description: 'Credenciales inválidas' })
   login(@Body() dto: LoginDto, @Req() req: any) {
-    const ip = req.ip || req.headers['x-forwarded-for'];
+    const ip = req.ip;
     const userAgent = req.headers['user-agent'];
     return this.authService.login(dto, ip, userAgent);
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Registrar nuevo usuario' })
@@ -51,6 +52,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Solicitar recuperación de contraseña' })
@@ -59,6 +61,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Restablecer contraseña con token' })
@@ -87,6 +90,23 @@ export class AuthController {
   @ApiOperation({ summary: 'Cambiar contraseña (autenticado)' })
   changePassword(@CurrentUser('id') userId: string, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(userId, dto);
+  }
+
+  @Post('logout-all')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({ summary: 'Cerrar la sesión en todos los dispositivos' })
+  logoutAll(@CurrentUser('id') userId: string, @Req() req: any) {
+    return this.authService.logoutAll(userId, req.ip, req.headers['user-agent']);
+  }
+
+  @Post('resend-verification')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT')
+  @ApiOperation({ summary: 'Reenviar el correo de verificación' })
+  resendVerification(@CurrentUser('id') userId: string) {
+    return this.authService.resendVerification(userId);
   }
 
   @Get('me')

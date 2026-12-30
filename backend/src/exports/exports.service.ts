@@ -7,7 +7,6 @@ function flattenNodes(nodes: any[], depth = 0): ThesisSection[] {
   for (const n of nodes) {
     result.push({
       title: n.name,
-      order: n.order,
       depth,
       content: n.blocks?.[0]?.content ?? null,
     });
@@ -29,7 +28,10 @@ export class ExportsService {
   ): Promise<{ buffer: Buffer; filename: string }> {
     const work = await this.prisma.thesisWork.findFirst({
       where: { id: thesisWorkId, student: { userId } },
-      select: { id: true, title: true },
+      select: {
+        id: true, title: true, career: { select: { name: true } },
+        student: { select: { user: { select: { firstName: true, lastName: true } } } },
+      },
     });
     if (!work) throw new NotFoundException('Trabajo no encontrado');
 
@@ -47,8 +49,11 @@ export class ExportsService {
     if (!doc) throw new NotFoundException('Documento no encontrado. Ábrelo primero desde el editor.');
 
     const sections = flattenNodes((doc as any).nodes);
-    const buffer = await buildDocx(work.title, sections);
-    const filename = `${work.title.replace(/[^a-z0-9]/gi, '_').substring(0, 50)}.docx`;
+    const buffer = await buildDocx({
+      title: work.title, career: work.career?.name,
+      author: work.student?.user && `${work.student.user.firstName} ${work.student.user.lastName}`,
+    }, sections);
+    const filename = `${work.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '_').substring(0, 50)}.docx`;
 
     return { buffer, filename };
   }

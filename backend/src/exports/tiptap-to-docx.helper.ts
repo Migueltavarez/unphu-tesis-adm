@@ -1,7 +1,8 @@
+import { embeddedImage } from './embedded-image';
 import {
   Document, Packer, Paragraph, TextRun, HeadingLevel,
   AlignmentType, Table, TableRow, TableCell, BorderStyle,
-  WidthType, ShadingType, convertInchesToTwip,
+  WidthType, ShadingType, convertInchesToTwip, ExternalHyperlink, IRunOptions, ImageRun, LevelFormat,
 } from 'docx';
 
 type TipTapNode = {
@@ -12,78 +13,107 @@ type TipTapNode = {
   text?: string;
 };
 
-function textRuns(node: TipTapNode): TextRun[] {
-  if (!node.content) return [];
-  return node.content.flatMap((child) => {
-    if (child.type !== 'text') return textRuns(child);
-    const marks = child.marks ?? [];
-    const bold = marks.some((m) => m.type === 'bold');
-    const italics = marks.some((m) => m.type === 'italic');
-    const strike = marks.some((m) => m.type === 'strike');
-    const code = marks.some((m) => m.type === 'code');
-    return [new TextRun({ text: child.text ?? '', bold, italics, strike, font: code ? 'Courier New' : undefined })];
+type Block = Paragraph | Table;
+type Inline = TextRun | ExternalHyperlink | ImageRun;
+
+/** Las listas numeradas usan una instancia propia para que cada una empiece en 1. */
+interface Context { lists: number }
+
+const ALIGN: Record<string, (typeof AlignmentType)[keyof typeof AlignmentType]> = {
+  left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED,
+};
+const MAX_LIST_LEVEL = 8;
+
+function textRuns(node: TipTapNode, base: IRunOptions = {}): Inline[] {
+  return (node.content ?? []).flatMap((child): Inline[] => {
+    if (child.type === 'hardBreak') return [new TextRun({ break: 1 })];
+    if (child.type === 'image') return [imageRun(child)];
+    if (child.type !== 'text') return textRuns(child, base);
+    const mark = (type: string) => child.marks?.find((m) => m.type === type);
+    const link = mark('link')?.attrs?.href;
+    const run = new TextRun({
+      ...base,
+      text: child.text ?? '',
+      ...(mark('bold') && { bold: true }),
+      ...(mark('italic') && { italics: true }),
+      ...(mark('underline') && { underline: {} }),
+      ...(mark('strike') && { strike: true }),
+      ...(mark('subscript') && { subScript: true }),
+      ...(mark('superscript') && { superScript: true }),
+      ...(mark('code') && { font: 'Courier New' }),
+      ...(link && { style: 'Hyperlink' }),
+    });
+    return /^(https?:|mailto:)/i.test(link ?? '') ? [new ExternalHyperlink({ link, children: [run] })] : [run];
   });
 }
 
-function itemText(item: TipTapNode): string {
-  const para = item.content?.[0];
-  return (para?.content ?? []).map((c) => c.text ?? '').join('');
+const MAX_WIDTH = 600; // ancho útil de la página, en píxeles
+const MAX_HEIGHT = 760;
+
+/** Las imágenes insertadas viajan en el contenido. Las enlazadas no se descargan: queda una nota para no perderlas en silencio. */
+function imageRun(node: TipTapNode): Inline {
+  const { src = '', alt, title } = node.attrs ?? {};
+  const image = embeddedImage(src);
+  if (!image) {
+    const name = alt || title || (/^https?:/i.test(src) ? src : 'sin descripción');
+    return new TextRun({ text: `[Imagen que debes insertar a mano: ${name}]`, italics: true });
+  }
+  const scale = Math.min(1, MAX_WIDTH / image.width, MAX_HEIGHT / image.height);
+  return new ImageRun({
+    type: image.type,
+    data: image.data,
+    transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
+    altText: { name: alt || 'Imagen', description: alt || '', title: title || '' },
+  });
 }
 
-function nodeToDocx(node: TipTapNode): (Paragraph | Table)[] {
+/** Conserva formato, varios párrafos por punto y listas dentro de listas. */
+function listToDocx(list: TipTapNode, ctx: Context, level = 0): Block[] {
+  const ordered = list.type === 'orderedList';
+  const instance = ordered ? ++ctx.lists : 0;
+  return (list.content ?? []).flatMap((item) =>
+    (item.content ?? []).flatMap((child, index): Block[] => {
+      if (child.type === 'bulletList' || child.type === 'orderedList') return listToDocx(child, ctx, Math.min(level + 1, MAX_LIST_LEVEL));
+      if (child.type !== 'paragraph') return nodeToDocx(child, ctx);
+      const marker = index > 0
+        ? { indent: { left: convertInchesToTwip(0.5 * (level + 1)) } }
+        : ordered ? { numbering: { reference: 'ordered-list', level, instance } } : { bullet: { level } };
+      return [new Paragraph({ children: textRuns(child), spacing: { after: 60 }, ...marker })];
+    }),
+  );
+}
+
+function nodeToDocx(node: TipTapNode, ctx: Context): Block[] {
   switch (node.type) {
     case 'heading': {
-      const level = node.attrs?.level ?? 1;
-      const headingMap: Record<number, typeof HeadingLevel[keyof typeof HeadingLevel]> = {
-        1: HeadingLevel.HEADING_1,
-        2: HeadingLevel.HEADING_2,
-        3: HeadingLevel.HEADING_3,
-      };
+      // La sección ya ocupa el primer nivel: sus títulos internos van debajo.
+      const levels = [HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4];
       return [new Paragraph({
-        text: node.content?.map((c) => c.text ?? '').join('') ?? '',
-        heading: headingMap[level] ?? HeadingLevel.HEADING_1,
+        children: textRuns(node),
+        heading: levels[(node.attrs?.level ?? 1) - 1] ?? HeadingLevel.HEADING_4,
         spacing: { before: 240, after: 120 },
       })];
     }
-    case 'paragraph': {
-      const runs = textRuns(node);
-      if (runs.length === 0) return [new Paragraph({ spacing: { after: 120 } })];
-      return [new Paragraph({ children: runs, spacing: { after: 120 }, alignment: AlignmentType.JUSTIFIED })];
-    }
-    case 'blockquote': {
-      const text = (node.content ?? []).flatMap((c) => c.content ?? []).map((c) => c.text ?? '').join('');
-      return [new Paragraph({
-        children: [new TextRun({ text, italics: true })],
+    case 'paragraph':
+      return [new Paragraph({ children: textRuns(node), spacing: { after: 120 }, alignment: ALIGN[node.attrs?.textAlign] ?? AlignmentType.JUSTIFIED })];
+    case 'image':
+      return [new Paragraph({ children: [imageRun(node)], alignment: AlignmentType.CENTER, spacing: { after: 120 } })];
+    case 'blockquote':
+      return (node.content ?? []).map((child) => new Paragraph({
+        children: textRuns(child, { italics: true }),
         indent: { left: convertInchesToTwip(0.5) },
-        border: { left: { color: 'AAAAAA', style: BorderStyle.THICK, size: 6 } },
         spacing: { after: 120 },
-      })];
-    }
+      }));
     case 'bulletList':
-      return (node.content ?? []).map((item) =>
-        new Paragraph({
-          children: [new TextRun(itemText(item))],
-          bullet: { level: 0 },
-          spacing: { after: 60 },
-        })
-      );
     case 'orderedList':
-      return (node.content ?? []).map((item) =>
-        new Paragraph({
-          children: [new TextRun(itemText(item))],
-          numbering: { reference: 'ordered-list', level: 0 },
-          spacing: { after: 60 },
-        })
-      );
+      return listToDocx(node, ctx);
     case 'codeBlock': {
       const text = node.content?.map((c) => c.text ?? '').join('') ?? '';
-      return text.split('\n').map((line) =>
-        new Paragraph({
-          children: [new TextRun({ text: line, font: 'Courier New', size: 18 })],
-          shading: { type: ShadingType.SOLID, color: 'F3F4F6' },
-          spacing: { after: 0 },
-        })
-      );
+      return text.split('\n').map((line) => new Paragraph({
+        children: [new TextRun({ text: line, font: 'Courier New', size: 18 })],
+        shading: { type: ShadingType.CLEAR, fill: 'F3F4F6' },
+        spacing: { after: 0 },
+      }));
     }
     case 'horizontalRule':
       return [new Paragraph({
@@ -91,80 +121,73 @@ function nodeToDocx(node: TipTapNode): (Paragraph | Table)[] {
         spacing: { before: 120, after: 120 },
       })];
     case 'table': {
-      const rows = (node.content ?? []).map((row) => {
-        const cells = (row.content ?? []).map((cell) => {
-          const isHeader = cell.type === 'tableHeader';
+      const rows = (node.content ?? []).map((row) => new TableRow({
+        children: (row.content ?? []).map((cell) => {
+          const blocks = (cell.content ?? []).flatMap((n) => nodeToDocx(n, ctx));
           return new TableCell({
-            children: (cell.content ?? []).flatMap((n) => nodeToDocx(n) as Paragraph[]),
-            shading: isHeader ? { type: ShadingType.SOLID, color: 'F3F4F6' } : undefined,
+            children: blocks.length ? blocks : [new Paragraph({})],
+            columnSpan: cell.attrs?.colspan ?? 1,
+            rowSpan: cell.attrs?.rowspan ?? 1,
+            shading: cell.type === 'tableHeader' ? { type: ShadingType.CLEAR, fill: 'F3F4F6' } : undefined,
           });
-        });
-        return new TableRow({ children: cells });
-      });
-      return [new Table({
-        rows,
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        margins: { top: 80, bottom: 80, left: 80, right: 80 },
-      })];
+        }),
+      }));
+      if (!rows.length) return [];
+      return [new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE }, margins: { top: 80, bottom: 80, left: 80, right: 80 } })];
     }
     default:
-      if (node.content) return node.content.flatMap((c) => nodeToDocx(c));
-      return [];
+      return (node.content ?? []).flatMap((child) => nodeToDocx(child, ctx));
   }
 }
 
+/** En el orden del documento: cada sección va seguida de sus subsecciones. */
 export interface ThesisSection {
   title: string;
-  order: number;
   depth?: number;
   content: TipTapNode | null;
 }
 
-export async function buildDocx(thesisTitle: string, sections: ThesisSection[]): Promise<Buffer> {
-  const children: (Paragraph | Table)[] = [
+export async function buildDocx({ title, career, author }: { title: string; career?: string; author?: string }, sections: ThesisSection[]): Promise<Buffer> {
+  const children: Block[] = [
     new Paragraph({
       children: [new TextRun({ text: 'UNIVERSIDAD NACIONAL PEDRO HENRÍQUEZ UREÑA', bold: true, size: 24 })],
       alignment: AlignmentType.CENTER,
       spacing: { after: 120 },
     }),
     new Paragraph({
-      children: [new TextRun({ text: 'Facultad de Ingeniería', size: 22 })],
+      children: [new TextRun({ text: career ?? '', size: 22 })],
       alignment: AlignmentType.CENTER,
       spacing: { after: 480 },
     }),
     new Paragraph({
-      children: [new TextRun({ text: thesisTitle, bold: true, size: 32 })],
+      children: [new TextRun({ text: title, bold: true, size: 32 })],
       heading: HeadingLevel.TITLE,
       alignment: AlignmentType.CENTER,
       spacing: { after: 960 },
     }),
-    new Paragraph({ children: [new TextRun('')], pageBreakBefore: true }),
+    new Paragraph({ children: [new TextRun({ text: author ?? '', size: 24 })], alignment: AlignmentType.CENTER }),
   ];
 
-  for (const section of sections.sort((a, b) => a.order - b.order)) {
-    if (!section.content) continue;
-
+  const ctx: Context = { lists: 0 };
+  const titles = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
+  for (const { title: name, depth = 0, content } of sections) {
     children.push(new Paragraph({
-      text: section.title,
-      heading: HeadingLevel.HEADING_1,
-      pageBreakBefore: true,
-      spacing: { before: 0, after: 240 },
+      text: name,
+      heading: titles[depth] ?? HeadingLevel.HEADING_4,
+      pageBreakBefore: depth === 0,
+      spacing: { before: depth ? 240 : 0, after: 240 },
     }));
-
-    const sectionNodes = section.content.type === 'doc'
-      ? (section.content.content ?? [])
-      : [section.content];
-
-    for (const node of sectionNodes) {
-      children.push(...nodeToDocx(node));
-    }
+    if (content) children.push(...nodeToDocx(content, ctx));
   }
 
   const doc = new Document({
     numbering: {
       config: [{
         reference: 'ordered-list',
-        levels: [{ level: 0, format: 'decimal' as any, text: '%1.', alignment: 'start' as any }],
+        levels: Array.from({ length: MAX_LIST_LEVEL + 1 }, (_, level) => ({
+          level, format: LevelFormat.DECIMAL, text: `%${level + 1}.`, alignment: AlignmentType.START,
+          style: { paragraph: { indent: { left: convertInchesToTwip(0.5 * (level + 1)), hanging: convertInchesToTwip(0.25) } } },
+        })),
       }],
     },
     styles: {

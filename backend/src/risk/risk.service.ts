@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { AdvanceStatus, Prisma, ThesisStatus, UserRole } from '@prisma/client';
+import { AdvanceStatus, Prisma, MeetingStatus, ThesisStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationsService, esc, formatDateTime } from '../notifications/notifications.service';
 import {
   CLOSED_STATUSES,
   REVIEW_STATUSES,
@@ -17,7 +17,7 @@ import { evaluateMilestones } from '../milestones/milestone-plan';
 
 type WorkRef = { id: string; status: ThesisStatus; createdAt: Date };
 
-const LEVEL_LABEL: Record<RiskLevel, string> = {
+export const LEVEL_LABEL: Record<RiskLevel, string> = {
   GREEN: 'Al día',
   YELLOW: 'Atención',
   RED: 'En riesgo',
@@ -71,12 +71,12 @@ export class RiskService {
         this.prisma.meeting.groupBy({ by: ['thesisWorkId'], where: inIds, _max: { updatedAt: true } }),
         this.prisma.meeting.groupBy({
           by: ['thesisWorkId'],
-          where: { ...inIds, scheduledAt: { lte: now } },
+          where: { ...inIds, status: MeetingStatus.CONFIRMED, scheduledAt: { lte: now } },
           _max: { scheduledAt: true },
         }),
         this.prisma.meeting.groupBy({
           by: ['thesisWorkId'],
-          where: { ...inIds, completed: false, scheduledAt: { gt: now } },
+          where: { ...inIds, status: MeetingStatus.CONFIRMED, completed: false, scheduledAt: { gt: now } },
           _min: { scheduledAt: true },
         }),
         this.prisma.presentation.findMany({
@@ -257,7 +257,7 @@ export class RiskService {
       },
     });
     const risks = await this.computeFor(works, now);
-    const stats = { riskAlerts: 0, reviewReminders: 0, digests: 0 };
+    const stats = { riskAlerts: 0, reviewReminders: 0, digests: 0, eventReminders: await this.remindEvents(now) };
 
     for (const w of works) {
       const risk = risks.get(w.id);
@@ -279,9 +279,9 @@ export class RiskService {
               await this.notifications.sendEmail(
                 u.email,
                 `⚠️ Trabajo de grado ${LEVEL_LABEL[risk.level].toLowerCase()} – UNPHU`,
-                `<p>Hola ${u.firstName},</p><p>El trabajo <strong>"${w.title}"</strong> está marcado como
+                `<p>Hola ${esc(u.firstName)},</p><p>El trabajo <strong>"${esc(w.title)}"</strong> está marcado como
                 <strong>${LEVEL_LABEL[risk.level]}</strong> en el seguimiento:</p>
-                <ul>${risk.reasons.map((r) => `<li>${r}</li>`).join('')}</ul>
+                <ul>${risk.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
                 <p><a href="${frontendUrl}/dashboard">Entrar al sistema</a></p>`,
               );
             }
@@ -303,7 +303,7 @@ export class RiskService {
             await this.notifications.sendEmail(
               advisor.email,
               '⏰ Avance pendiente de revisión – UNPHU',
-              `<p>Hola ${advisor.firstName},</p><p>El trabajo <strong>"${w.title}"</strong> tiene un avance
+              `<p>Hola ${esc(advisor.firstName)},</p><p>El trabajo <strong>"${esc(w.title)}"</strong> tiene un avance
               esperando tu revisión desde hace <strong>${days} días</strong>. Tu estudiante no puede continuar hasta recibir tu retroalimentación.</p>
               <p><a href="${frontendUrl}/dashboard/advisor">Revisar ahora</a></p>`,
             );
@@ -333,6 +333,44 @@ export class RiskService {
     }
 
     return stats;
+  }
+
+  /** Reuniones y defensas de las próximas 48 horas: un aviso por persona y evento. */
+  private async remindEvents(now: Date) {
+    const soon = { gt: now, lte: new Date(now.getTime() + 48 * 3_600_000) };
+    const contact = { select: { id: true, firstName: true, email: true } };
+    const work = { select: { id: true, title: true, student: { select: { user: contact } }, advisor: { select: { user: contact } } } };
+    const [meetings, defenses] = await Promise.all([
+      this.prisma.meeting.findMany({ where: { status: MeetingStatus.CONFIRMED, completed: false, scheduledAt: soon }, include: { thesisWork: work } }),
+      this.prisma.presentation.findMany({
+        where: { completed: false, scheduledAt: soon, thesisWork: { status: ThesisStatus.PRESENTATION_SCHEDULED } },
+        include: { thesisWork: work, jurors: { select: { user: contact } } },
+      }),
+    ]);
+    const events = [
+      ...meetings.map((m) => ({ ...m, title: 'Recordatorio de reunión', jurors: [] as { user: { id: string; firstName: string; email: string } }[] })),
+      ...defenses.map((d) => ({ ...d, title: 'Recordatorio de defensa' })),
+    ];
+    let sent = 0;
+    for (const e of events) {
+      const people = [e.thesisWork.student?.user, e.thesisWork.advisor?.user, ...e.jurors.map((j) => j.user)];
+      const when = `${formatDateTime(e.scheduledAt)}${e.location ? ` en ${e.location}` : ''}`;
+      for (const user of people) {
+        if (!user) continue;
+        // La fecha forma parte de la marca: si se reprograma, se avisa de nuevo.
+        const key = `${e.id}:${e.scheduledAt.toISOString()}`;
+        const already = await this.prisma.notification.findFirst({
+          where: { userId: user.id, type: 'EVENT_REMINDER', metadata: { path: ['event'], equals: key } }, select: { id: true },
+        });
+        if (already) continue;
+        await this.notifications.deliver(
+          user, { type: 'EVENT_REMINDER', title: e.title, message: `"${e.thesisWork.title}": ${when}.`, email: true },
+          { thesisWorkId: e.thesisWork.id, event: key },
+        );
+        sent++;
+      }
+    }
+    return sent;
   }
 
   /**

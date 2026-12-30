@@ -62,7 +62,7 @@ export default function ProcessTimeline({ currentStatus, compact = false }: Prop
             )}
             <span className={cn(
               'text-sm',
-              isDone ? 'text-gray-500 line-through' : isCurrent ? 'text-blue-700 font-semibold' : 'text-gray-400',
+              isDone ? 'text-gray-600' : isCurrent ? 'text-blue-700 font-semibold' : 'text-gray-400',
             )}>
               {STATUS_LABELS[step]}
             </span>

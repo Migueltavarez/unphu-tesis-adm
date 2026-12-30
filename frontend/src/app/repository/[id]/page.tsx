@@ -1,159 +1,72 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, BookOpen, Download } from 'lucide-react';
 import { repositoryApi } from '@/lib/api';
-import { formatDate, formatFileSize } from '@/lib/utils';
-import { ArrowLeft, Download, User, BookOpen, Calendar, Tag, GraduationCap } from 'lucide-react';
+import { formatDate, formatFileSize, openInNewTab } from '@/lib/utils';
+import { Empty, LoadError, Loading } from '@/components/ui/States';
 
-export default function ThesisDetailPage({ params }: { params: { id: string } }) {
-  const { data: work, isLoading } = useQuery({
-    queryKey: ['repository', params.id],
-    queryFn: () => repositoryApi.get(params.id),
+const name = (person?: { user?: { firstName: string; lastName: string } } | null) => (person?.user ? `${person.user.firstName} ${person.user.lastName}` : null);
+
+export default function PublishedWorkPage() {
+  const { id } = useParams<{ id: string }>();
+  const { data: work, isLoading, error, refetch } = useQuery({
+    queryKey: ['repository', id], queryFn: () => repositoryApi.get(id), retry: false,
   });
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin w-10 h-10 border-2 border-unphu-600 border-t-transparent rounded-full" />
-      </div>
-    );
-  }
-
+  const back = <Link href="/repository" className="inline-flex items-center gap-2 text-unphu-200 hover:text-white text-sm"><ArrowLeft className="w-4 h-4" /> Repositorio</Link>;
   if (!work) {
+    const missing = [400, 404].includes((error as any)?.response?.status);
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-500">Trabajo no encontrado o no publicado.</p>
-          <Link href="/repository" className="text-unphu-600 hover:underline mt-2 block">
-            Volver al repositorio
-          </Link>
-        </div>
-      </div>
+      <main className="min-h-screen bg-gray-50">
+        <div className="bg-unphu-800 px-6 py-5"><div className="max-w-4xl mx-auto">{back}</div></div>
+        {isLoading ? <Loading /> : missing ? <Empty icon={BookOpen} title="Este trabajo no existe o no está publicado" /> : <LoadError onRetry={refetch} />}
+      </main>
     );
   }
 
-  const avgGrade = work.grades?.length
-    ? (work.grades.reduce((s: number, g: any) => s + (g.finalGrade || 0), 0) / work.grades.length).toFixed(1)
-    : null;
-
+  const [document] = work.documents ?? [];
+  const facts: [string, string | null][] = [
+    ['Autor', name(work.student)], ['Asesor', name(work.advisor)], ['Carrera', work.career?.name],
+    ['Tipo', work.type === 'TESIS' ? 'Tesis' : 'Monográfico'], ['Año', String(work.year)], ['Publicado', work.publishedAt ? formatDate(work.publishedAt, { dateStyle: 'long' }) : null],
+  ];
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-unphu-800 text-white py-12">
-        <div className="max-w-4xl mx-auto px-6">
-          <Link href="/repository" className="inline-flex items-center gap-2 text-unphu-300 hover:text-white text-sm mb-6 transition-colors">
-            <ArrowLeft className="w-4 h-4" /> Repositorio
-          </Link>
-          <span className="badge bg-gold-400 text-unphu-900 mb-3">
-            {work.type === 'TESIS' ? 'Tesis' : 'Monográfico'}
-          </span>
-          <h1 className="text-2xl md:text-3xl font-bold mt-2 mb-4">{work.title}</h1>
-          <div className="flex flex-wrap gap-4 text-sm text-unphu-300">
-            <span className="flex items-center gap-1.5"><User className="w-4 h-4" />
-              {work.student?.user?.firstName} {work.student?.user?.lastName}
-            </span>
-            <span className="flex items-center gap-1.5"><BookOpen className="w-4 h-4" /> {work.career?.name}</span>
-            <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4" /> {work.year}</span>
-            {avgGrade && <span className="text-gold-400 font-medium">Nota: {avgGrade}/100</span>}
-          </div>
+    <main className="min-h-screen bg-gray-50">
+      <header className="bg-unphu-800 text-white px-6 pt-5 pb-10">
+        <div className="max-w-4xl mx-auto">
+          {back}
+          <h1 className="text-2xl md:text-3xl font-bold mt-6 text-balance">{work.title}</h1>
+          <p className="text-unphu-200 mt-2">{name(work.student)} · {work.career?.name} · {work.year}</p>
         </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-6 py-10 grid md:grid-cols-3 gap-8">
-        {/* Main */}
-        <div className="md:col-span-2 space-y-6">
-          {work.abstract && (
-            <div className="card p-6">
-              <h2 className="font-semibold text-gray-900 mb-3">Resumen</h2>
-              <p className="text-gray-600 text-sm leading-relaxed">{work.abstract}</p>
-            </div>
-          )}
-
+      </header>
+      <div className="max-w-4xl mx-auto px-6 py-8 grid md:grid-cols-3 gap-6 items-start">
+        <div className="md:col-span-2 card p-6">
+          <h2 className="font-semibold text-gray-900">Resumen</h2>
+          <p className="text-gray-700 mt-2 whitespace-pre-line leading-relaxed">{work.abstract}</p>
           {work.keywords?.length > 0 && (
-            <div className="card p-6">
-              <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                <Tag className="w-4 h-4" /> Palabras clave
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                {work.keywords.map((k: string) => (
-                  <span key={k} className="badge bg-unphu-50 text-unphu-700">{k}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Documentos descargables */}
-          {work.documents?.length > 0 && (
-            <div className="card p-6">
-              <h2 className="font-semibold text-gray-900 mb-4">Documentos</h2>
-              <div className="space-y-3">
-                {work.documents.map((doc: any) => (
-                  <a
-                    key={doc.id}
-                    href={doc.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-4 p-4 bg-gray-50 hover:bg-blue-50 rounded-xl border border-gray-200 hover:border-blue-200 transition-colors group"
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
-                      <BookOpen className="w-5 h-5 text-red-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{doc.name}</p>
-                      {doc.fileSize && <p className="text-xs text-gray-400">{formatFileSize(doc.fileSize)}</p>}
-                    </div>
-                    <Download className="w-4 h-4 text-gray-400 group-hover:text-unphu-600 transition-colors" />
-                  </a>
-                ))}
-              </div>
+            <div className="flex flex-wrap gap-2 mt-5" aria-label="Palabras clave">
+              {work.keywords.map((k: string) => (
+                <Link key={k} href={`/repository?search=${encodeURIComponent(k)}`} className="badge bg-unphu-50 text-unphu-800 hover:bg-unphu-100">{k}</Link>
+              ))}
             </div>
           )}
         </div>
-
-        {/* Sidebar */}
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 mb-4 text-sm">Información</h3>
             <dl className="space-y-3 text-sm">
-              <div>
-                <dt className="text-gray-400 text-xs">Autor</dt>
-                <dd className="font-medium text-gray-900">{work.student?.user?.firstName} {work.student?.user?.lastName}</dd>
-              </div>
-              <div>
-                <dt className="text-gray-400 text-xs">Matrícula</dt>
-                <dd className="font-medium text-gray-900">{work.student?.matricula}</dd>
-              </div>
-              {work.advisor && (
-                <div>
-                  <dt className="text-gray-400 text-xs">Asesor</dt>
-                  <dd className="font-medium text-gray-900">{work.advisor.user?.firstName} {work.advisor.user?.lastName}</dd>
-                </div>
-              )}
-              <div>
-                <dt className="text-gray-400 text-xs">Carrera</dt>
-                <dd className="font-medium text-gray-900">{work.career?.name}</dd>
-              </div>
-              <div>
-                <dt className="text-gray-400 text-xs">Año</dt>
-                <dd className="font-medium text-gray-900">{work.year}</dd>
-              </div>
-              {work.publishedAt && (
-                <div>
-                  <dt className="text-gray-400 text-xs">Publicado</dt>
-                  <dd className="font-medium text-gray-900">{formatDate(work.publishedAt)}</dd>
-                </div>
-              )}
+              {facts.filter(([, value]) => value).map(([label, value]) => (
+                <div key={label}><dt className="text-gray-500">{label}</dt><dd className="font-medium text-gray-900">{value}</dd></div>
+              ))}
             </dl>
           </div>
-
-          {avgGrade && (
-            <div className="card p-5 text-center bg-green-50 border-green-200">
-              <p className="text-xs text-green-600 mb-1">Calificación final</p>
-              <p className="text-3xl font-bold text-green-700">{avgGrade}</p>
-              <p className="text-xs text-green-500">/ 100 puntos</p>
-            </div>
-          )}
+          {document ? (
+            <button onClick={() => openInNewTab(() => repositoryApi.download(work.id), 'No se pudo abrir el documento')} className="btn-primary w-full inline-flex items-center justify-center gap-2">
+              <Download className="w-4 h-4" /> Descargar PDF{document.fileSize ? ` (${formatFileSize(document.fileSize)})` : ''}
+            </button>
+          ) : <p className="text-sm text-gray-600">El texto completo no está disponible para descarga.</p>}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
