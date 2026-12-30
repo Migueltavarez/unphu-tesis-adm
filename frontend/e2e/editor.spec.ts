@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { Browser, expect, Request, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { reuseSession } from './helpers';
 
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64',
@@ -8,7 +8,7 @@ const PIXEL = Buffer.from(
 
 test('una imagen insertada en el editor se guarda y sale en el Word', async ({ browser }) => {
   const problems: string[] = [];
-  const page = await signIn(browser, 'ana', problems);
+  const page = await reuseSession(browser, 'ana', problems);
   await page.goto('/dashboard/student/document');
   await page.locator('a[href*="/document/node/"]').filter({ hasText: /Borrador|En progreso/ }).first().click();
   await expect(page.locator('.ProseMirror')).toBeVisible();
@@ -36,7 +36,7 @@ test.describe('el editor no pierde texto', () => {
 
   /** Abre una sección propia de la prueba, vacía, para no depender de las demás. */
   async function openNewSection(browser: Browser, name: string, problems: string[]) {
-    const page = await signIn(browser, 'ana', problems);
+    const page = await reuseSession(browser, 'ana', problems);
     const nodesUrl = page.waitForResponse((r) => /\/thesis-works\/[^/]+\/document(\?|$)/.test(r.url()) && r.request().method() === 'GET' && r.ok());
     await page.goto('/dashboard/student/document');
     const res = await nodesUrl;

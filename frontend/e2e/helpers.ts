@@ -1,4 +1,4 @@
-import { Browser, expect, Page } from '@playwright/test';
+import { Browser, BrowserContext, expect, Page } from '@playwright/test';
 
 /** Cuentas de prueba creadas por backend/prisma/seed.ts */
 export const ACCOUNTS = {
@@ -41,6 +41,24 @@ export async function signIn(browser: Browser, account: Account, problems: strin
   await page.fill('input[type=password]', password);
   await page.click('button[type=submit]');
   await page.waitForURL(/\/dashboard\/./);
+  return page;
+}
+
+const sessions: Partial<Record<Account, Awaited<ReturnType<BrowserContext['storageState']>>>> = {};
+
+/**
+ * Como signIn, pero las pruebas de un mismo proceso reutilizan la sesión: el
+ * servidor admite 5 inicios por minuto y cuenta.
+ */
+export async function reuseSession(browser: Browser, account: Account, problems: string[]) {
+  const storageState = sessions[account];
+  if (!storageState) {
+    const page = await signIn(browser, account, problems);
+    sessions[account] = await page.context().storageState();
+    return page;
+  }
+  const page = await (await browser.newContext({ storageState })).newPage();
+  watchErrors(page, account, problems);
   return page;
 }
 
