@@ -72,7 +72,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 | Integración del backend, 9 suites | 274 de 274 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
-| Interfaz en Chromium (`frontend/e2e/`), 14 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones, la solicitud de una reunión y las imágenes del editor |
+| Interfaz en Chromium (`frontend/e2e/`), 18 pruebas | Correctas: una tesis del pago a la publicación con 6 roles, el menú de 9 roles a 375 px, las sesiones, la solicitud de una reunión , las imágenes del editor y el autoguardado |
 
 Con Docker y Traefik delante, por HTTPS: 14 de 14 pruebas de interfaz, y copia y restauración con datos idénticos.
 
