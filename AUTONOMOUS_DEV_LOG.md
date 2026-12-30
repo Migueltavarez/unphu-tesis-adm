@@ -68,7 +68,7 @@ Rama `claude/project-thread-ucjcmw`, sobre los PR 1 y 2. Última actualización:
 
 | Comprobación | Resultado |
 |---|---|
-| Unitarias del backend | 65 de 65 |
+| Unitarias del backend | 69 de 69 |
 | Integración del backend, 9 suites | 274 de 274 |
 | Tipos y ESLint, backend y frontend | Sin errores (2 avisos de hooks en el frontend) |
 | Compilación, backend y frontend | Correcta |
@@ -93,6 +93,8 @@ cd frontend && npm run e2e     # con ambos proyectos compilados
 - Un asesor podía cambiar el perfil de otro desde la API. Corregido y con prueba.
 - El enlace de una reunión aceptaba direcciones que no eran web. Corregido y con prueba.
 - El jurado veía el comprobante de pago del estudiante. Ya no.
+- El asistente de redacción terminaba en blanco si el proveedor fallaba, y seguía generando con la página cerrada. Ahora avisa, se detiene y admite 10 solicitudes por minuto.
+- Dos pausas del editor durante un guardado lento pedían la misma versión y una fallaba. Corregido y con prueba.
 - El aviso de calificación registrada podía desaparecer antes de verse. Lo mostró la prueba de interfaz, que fallaba de vez en cuando.
 
 ## Decisiones

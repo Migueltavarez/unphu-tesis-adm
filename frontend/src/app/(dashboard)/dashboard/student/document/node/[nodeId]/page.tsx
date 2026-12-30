@@ -190,11 +190,12 @@ export default function NodeEditorPage() {
   const { mutateAsync: saveVersion } = saveVersionMutation;
   const savingVersion = useRef(false);
   const handleSave = useCallback(async () => {
-    // Dos pausas durante un mismo guardado lento pedirían la misma versión y chocarían.
-    if (savingVersion.current) return;
+    // El texto se guarda siempre; solo la versión se omite si ya hay una en camino,
+    // porque dos a la vez pedirían el mismo número y chocarían.
+    if (!(await flush()) || savingVersion.current) return;
     savingVersion.current = true;
     try {
-      if (await flush()) await saveVersion();
+      await saveVersion();
     } catch {
       // El aviso de error lo muestra providers.tsx.
     } finally {

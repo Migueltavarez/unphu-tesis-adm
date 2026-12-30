@@ -75,6 +75,22 @@ test.describe('el editor no pierde texto', () => {
     expect(problems).toEqual([]);
   });
 
+  test('lo escrito mientras se guarda la versión no espera a otro cambio', async ({ browser }) => {
+    const problems: string[] = [];
+    const { page, stored } = await openNewSection(browser, 'Prueba versión lenta', problems);
+    const isVersion = (r: Request) => r.method() === 'POST' && /\/versions?$/.test(r.url());
+    await page.route('**/versions', async (route) => {
+      if (isVersion(route.request())) await new Promise((r) => setTimeout(r, 15_000));
+      await route.continue().catch(() => {});
+    });
+    const version = page.waitForRequest(isVersion);
+    await page.keyboard.type('Primera.');
+    await version;
+    await page.keyboard.type(' Segunda.');
+    await expect.poll(stored, { timeout: 8_000 }).toEqual(['Primera. Segunda.']);
+    expect(problems).toEqual([]);
+  });
+
   test('salir de la página enseguida no descarta lo último escrito', async ({ browser }) => {
     const problems: string[] = [];
     const { page, editor, stored } = await openNewSection(browser, 'Prueba salir enseguida', problems);
